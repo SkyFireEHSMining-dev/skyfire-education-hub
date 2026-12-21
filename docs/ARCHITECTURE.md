@@ -4,9 +4,15 @@
 
 A non-sensitive, functional learning application to establish product behavior and demonstrate instructor, learner, and administrator workflows for surface and underground mining contexts.
 
-## Prototype layout
+## v0.6 Learning Lab layout
 
-- `index.html`: application shell and entry point.
+The main entry `index.html` loads the static modules, styles, and media in `learning-lab/`. Browser-local state is separate from the v0.1 demo. The authored-course model preserves published content versions and their resource snapshots, and records demo attempts against the assigned version. These are client-side simulations, not secure or auditable production records.
+
+The previous v0.1 entry remains at `legacy-v01.html`; its original modules and assets remain retained. The existing smoke test and standalone build helper are specifically for that legacy version.
+
+## v0.1 prototype layout
+
+- `legacy-v01.html`: previous application shell and entry point.
 - `src/styles.css`: responsive presentation patterned after the current SkyFire Safety Library design.
 - `src/seed.js`: fictional sites, workforce, courses, lesson content and assessment items.
 - `src/store.js`: JSON state storage adapter with per-browser persistence and export/reset.

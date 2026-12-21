@@ -1,5 +1,14 @@
 # Release notes — SkyFire Education Hub
 
+## v0.6 — Learning Lab stakeholder demonstration (2026-12-21)
+
+- Promote the private v0.6 Learning Lab to the existing public demonstration entry for stakeholder review.
+- Expand Powered Haulage Safety into modular instructional pages and varied interactive activities, with source links and sample media.
+- Add role-specific workspaces, practical evaluation and version-pinned training evidence, plus the visual course builder and reusable Resource Library.
+- Preserve v0.1 at `legacy-v01.html`, its source, and existing Home Screen icons and manifest. The prior and current demos use separate browser-local data; no prior records are deleted or silently migrated.
+- This remains a fictional-data demonstration only. Full visual/drag-and-drop QA and production security, data retention, and validation remain outstanding.
+
+
 ## v0.1 — Functional development prototype (2026-11-21)
 
 **Separate new application, not a SkyFire Safety Library release.**
