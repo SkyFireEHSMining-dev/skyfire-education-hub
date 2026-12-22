@@ -1,5 +1,18 @@
 # Release notes — SkyFire Education Hub
 
+## v0.7 — Workflow redesign (2026-12-22)
+
+- Personal Learning, Course Library, Learning Pathway and course outline have distinct responsibilities. Finishing a lesson returns to the course overview; direct all-lessons actions are visible.
+- Consolidate staff navigation into People & Training, with a genuine cross-course matrix, assignment management and individual learner review. No global staff learner selector. Isolate learner-view preview and return to the prior staff detail.
+- Record newly submitted formative responses and provide detailed lesson-level history. Older attempts remain intact but earlier choices cannot be recovered.
+- Courses catalog, lesson storyboard, focused editor, collapse navigation, direct preview page selection; existing drag/drop, version publishing and resource attachment retained.
+- New version of Powered Haulage introduces interleaved objective-linked practice and activity completion rings; prior started cycles stay pinned. Two fictional sample courses increase data variety. Expanded first-lesson practice examples and improved matching feedback.
+- Add a video playback range and one timed knowledge checkpoint per video block (including existing illustrative sample); segment reordering through video blocks, not a full video editing system.
+- Course-specific references, optional feedback screenshot, compact spacing. No new separate public QA site.
+- JavaScript syntax and simulated workflow smoke passed locally; full live-browser visual/media/interaction verification still pending. Development demonstration only.
+
+See [design research and limits](DESIGN_RESEARCH_V07.md).
+
 ## v0.6 — Learning Lab stakeholder demonstration (2026-12-21)
 
 - Promote the private v0.6 Learning Lab to the existing public demonstration entry for stakeholder review.
