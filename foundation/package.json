@@ -1,6 +1,6 @@
 {
   "name": "skyfire-education-foundation",
-  "version": "0.8.0-dev.2",
+  "version": "0.8.0-dev.3",
   "private": true,
   "type": "module",
   "engines": {
@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test test/*.test.mjs",
-    "check": "node --check server.mjs && node --check db.mjs && node --check training.mjs && node --check public/app.js && node --check catalog.mjs && node --check course-routes.mjs && node --check public/studio.js",
+    "check": "node --check server.mjs && node --check db.mjs && node --check training.mjs && node --check public/app.js && node --check catalog.mjs && node --check course-routes.mjs && node --check public/studio.js && node --check workforce.mjs && node --check workforce-schema.mjs && node --check public/workforce.js",
     "backup": "node backup.mjs"
   }
 }
