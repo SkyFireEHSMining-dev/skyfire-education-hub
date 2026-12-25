@@ -67,11 +67,35 @@ try{
  await click('button[data-action="record-back"]');await hasText("Record approval");
  await click('button[data-action="nav"][data-id="integration"]');await heading("Integration Lab");
  await click('button[data-action="sync"][data-id="true"]');await hasText("Current (demo record only)");await screenshot("04-integration");
+ // Exercise native full-course authoring and evidence without changing identity.
+ await click('button[data-action="nav"][data-id="courses"]');await heading("Courses");
+ await click('button[data-action="course-open"][data-id="powered-haulage"]');await heading("Powered Haulage Safety");
+ await screenshot("07-course-builder");
+ await click('button[data-action="studio-preview"]');await hasText("Learner preview");await screenshot("08-course-preview");
+ await click('button[data-action="studio-preview"]');
+ await click('button[data-action="block-add"][data-id="text"]');
+ await setValue('textarea[data-edit$=".body"]',"Fictional authored test note.");
+ await click('button[data-action="studio-save"]');await hasText("Draft saved");
+ await click('button[data-action="studio-preview"]');await hasText("Fictional authored test note.");
+ await click('button[data-action="studio-preview"]');
+ // Publish through the same browser UI (the native confirmation is deliberate).
+ await js("setTimeout(()=>document.querySelector('[data-action=studio-publish]').click(),0);");
+ await waitFor(async()=>{try{await command("/alert/accept",{});return true;}catch{return false;}},"publish confirmation");
+ await hasText("Published v2");await logout();
+ await login("jordan","Welcome, Jordan");await click('button[data-action="nav"][data-id="courses"]');
+ await click('button[data-action="elective"]');await heading("Powered Haulage Safety");
+ await click('button[data-action="rich-complete"]');await hasText("What equipment interaction means");
+ await click('form[data-form="rich-activity"] input[value="1"]');await click('form[data-form="rich-activity"] button');await hasText("Review and retry");
+ await click('form[data-form="rich-activity"] input[value="0"]');await click('form[data-form="rich-activity"] button');await hasText("Correct");
+ await click('button[data-action="rich-complete"]');await hasText("Recognizing blind areas");await screenshot("09-full-course-learning");
+ await js("const b=Array.from(document.querySelectorAll('[data-action=rich-page]')).find(x=>x.textContent.includes('Watch & reflect'));b.closest('details').open=true;b.click();");
+ await present("video");await waitFor(()=>js("return document.querySelector('video')?.readyState>=1"),"local video metadata");
+ await screenshot("10-local-video");await logout();await login("admin","Training overview");
  await command("/window/rect",{width:420,height:850});
  await click('button[data-action="nav"][data-id="settings"]');await hasText("Advanced configuration is intended for a larger screen.");
  await screenshot("05-mobile-settings");
  const metrics=await js("return {viewport:innerWidth,scrollWidth:document.documentElement.scrollWidth,overflow:Array.from(document.querySelectorAll('#app *')).filter(e=>e.getBoundingClientRect().right>innerWidth+2&&!e.closest('.nav,.table-wrap')).slice(0,8).map(e=>({tag:e.tagName,cls:e.className,right:e.getBoundingClientRect().right}))}");
  assert.ok(metrics.scrollWidth<=metrics.viewport+2,"Horizontal page overflow: "+JSON.stringify(metrics));
- await logout();await login("supervisor","Crew overview");await click('button[data-action="nav"][data-id="records"]');await hasText("Training register");await screenshot("06-mobile-supervisor");
+ await logout();await login("supervisor","Crew overview");await click('button[data-action="nav"][data-id="records"]');await hasText("Training register");await screenshot("06-mobile-supervisor");await logout();await login("jordan","Welcome, Jordan");await click('button[data-action="nav"][data-id="courses"]');await heading("Course Library");await screenshot("11-mobile-course-library");const mobile=await js("return {viewport:innerWidth,scrollWidth:document.documentElement.scrollWidth}");assert.ok(mobile.scrollWidth<=mobile.viewport+2,"Mobile catalog overflow");
  console.log("Browser smoke passed: admin, learner, instructor, approval, record return, simulated integration and mobile supervisor/settings.");
 }finally{if(session)try{await command("",undefined,"DELETE");}catch{}driver.kill();await app.close();}
