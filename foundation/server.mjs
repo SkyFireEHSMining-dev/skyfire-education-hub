@@ -1,3 +1,5 @@
+import {portableImport} from "./portability.mjs";
+import {developmentRoute,objectiveEvidence,reviewRoute} from "./development.mjs";
 import {communityRoute,communityMedia} from "./community.mjs";
 import {ruleRoute,createRule,setDepartment,autoAssignNew} from "./rules.mjs";
 import {matches} from "./rule-policy.mjs";
@@ -13,7 +15,7 @@ import {openDatabase,seed,seedCatalog,catalogList,publishedCourse,uid,now,hashTo
 import {course,publicCourse,scoreExam,today,datePlus,recordValidity} from "./training.mjs";
 const ROOT=fileURLToPath(new URL(".",import.meta.url));
 const assets={
- "/":["public/index.html","text/html; charset=utf-8"],"/app.js":["public/app.js","text/javascript; charset=utf-8"],"/styles.css":["public/styles.css","text/css; charset=utf-8"],"/studio.js":["public/studio.js","text/javascript; charset=utf-8"],"/workforce.js":["public/workforce.js","text/javascript; charset=utf-8"],"/rules.js":["public/rules.js","text/javascript; charset=utf-8"],"/community.js":["public/community.js","text/javascript; charset=utf-8"],"/haul-road.webp":["../learning-lab/assets/haul-road.webp","image/webp"],"/conveyor.webp":["../learning-lab/assets/conveyor.webp","image/webp"],"/visibility-demo.mp4":["../learning-lab/assets/visibility-demo.mp4","video/mp4"],"/visibility-demo.vtt":["../learning-lab/assets/visibility-demo.vtt","text/vtt"],"/crest.png":["../learning-lab/assets/skyfire-crest.png","image/png"],"/haul-truck.webp":["../learning-lab/assets/haul-truck.webp","image/webp"]
+ "/":["public/index.html","text/html; charset=utf-8"],"/app.js":["public/app.js","text/javascript; charset=utf-8"],"/styles.css":["public/styles.css","text/css; charset=utf-8"],"/studio.js":["public/studio.js","text/javascript; charset=utf-8"],"/workforce.js":["public/workforce.js","text/javascript; charset=utf-8"],"/rules.js":["public/rules.js","text/javascript; charset=utf-8"],"/development.js":["public/development.js","text/javascript; charset=utf-8"],"/community.js":["public/community.js","text/javascript; charset=utf-8"],"/haul-road.webp":["../learning-lab/assets/haul-road.webp","image/webp"],"/conveyor.webp":["../learning-lab/assets/conveyor.webp","image/webp"],"/visibility-demo.mp4":["../learning-lab/assets/visibility-demo.mp4","video/mp4"],"/visibility-demo.vtt":["../learning-lab/assets/visibility-demo.vtt","text/vtt"],"/crest.png":["../learning-lab/assets/skyfire-crest.png","image/png"],"/haul-truck.webp":["../learning-lab/assets/haul-truck.webp","image/webp"]
 };
 const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'","X-Frame-Options":"DENY"};
 function json(res,status,value,extra={}){res.writeHead(status,{...headers,"Content-Type":"application/json; charset=utf-8",...extra});res.end(JSON.stringify(value));}
@@ -42,6 +44,7 @@ function state(db,actor){
 }
 function detail(db,actor,a){
  const snapshot=JSON.parse(a.snapshot),attemptCount=db.prepare("SELECT COUNT(*) n FROM assessments WHERE assignment_id=?").get(a.id).n,view={assignment:summarizeAssignment(db,a),course:rich(snapshot)?redactCourse(snapshot,attemptCount):publicCourse(snapshot)};
+ if(actor.role==="learner"||staffReview(actor))view.objectiveEvidence=objectiveEvidence(db,a,snapshot);
  if(rich(snapshot)&&(actor.role==="learner"||staffReview(actor)))Object.assign(view,richEvidence(db,a,snapshot,staffReview(actor)));
  if(actor.role==="learner"||staffReview(actor)){
    view.practice=rich(snapshot)?[]:db.prepare("SELECT * FROM practice_attempts WHERE assignment_id=? ORDER BY rowid").all(a.id).map(p=>{const l=snapshot.lessons.find(x=>x.id===p.objective_id);return {id:p.id,objectiveId:p.objective_id,title:l.title,choice:l.practice.options[p.choice],correct:!!p.correct,at:p.at};});
@@ -106,6 +109,11 @@ export function createApp({dbPath=":memory:",db:provided}={}){
     }
     const r=communityRoute(db,actor,path,method,method==="POST"?await body(req,path.endsWith("/media")?11500000:524288):null);return json(res,r.status,r.data);
    }
+   if(path==="/api/pathway"&&method==="GET"){requireRole(actor,["learner"]);return json(res,200,db.prepare("SELECT * FROM assignments WHERE org_id=? AND site_id=? AND worker_id=? ORDER BY rowid DESC").all(...scope(actor),actor.id).map(a=>({id:a.id,courseTitle:JSON.parse(a.snapshot).title,courseVersion:a.course_version,cycle:a.cycle,evidence:objectiveEvidence(db,a,JSON.parse(a.snapshot))})));}
+   if(/^\/api\/(insights|coaching|feedback)(?:\/|$)/.test(path)){const r=developmentRoute(db,actor,path,method,method==="POST"?await body(req):null);return json(res,r.status,r.data);}
+   const review=path.match(/^\/api\/assignment\/([a-zA-Z0-9-]+)\/review\/([a-zA-Z0-9_-]+)$/);
+   if(review){const a=scopedAssignment(db,actor,review[1]);return json(res,200,reviewRoute(db,actor,a,JSON.parse(a.snapshot),method,method==="POST"?await body(req):null,review[2]));}
+   if((path==="/api/workforce/portfolio/preview"||path==="/api/workforce/portfolio/import")&&method==="POST")return json(res,200,portableImport(db,actor,await body(req),path.endsWith("/import")));
    if(path==="/api/workforce/portfolio"&&method==="GET"){return json(res,200,personalPortfolio(db,actor),{"Content-Disposition":"attachment; filename=\"skyfire-personal-portfolio-demo.json\""});}
    if(path==="/api/workforce"||path.startsWith("/api/workforce/")){
     const attachment=path.match(/^\/api\/workforce\/attachment\/([a-zA-Z0-9-]+)$/);
