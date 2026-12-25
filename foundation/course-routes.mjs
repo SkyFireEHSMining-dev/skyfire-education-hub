@@ -1,5 +1,6 @@
+import {matches} from "./rule-policy.mjs";
 import {blankCourse,validateCourse,fingerprint,legacyId,allPages,rich,gradeActivity} from "./catalog.mjs";
-import {uid,now,scope,fail,tx,audit,text,integer,catalogList,assign,requirement,latest} from "./db.mjs";
+import {uid,now,scope,fail,tx,audit,text,integer,catalogList,assign,requirement,siteRequirements,person,latest} from "./db.mjs";
 const staff=a=>["admin","instructor"].includes(a.role);
 const author=a=>{if(!staff(a))fail(403,"Course authoring requires instructor or administrator access.");};
 const requireLearner=a=>{if(a.role!=="learner")fail(403,"Learner access required.");};
@@ -18,7 +19,7 @@ export function courseRoute(db,a,path,method,input){
  if(path==="/api/courses"&&method==="GET")return {status:200,data:catalogList(db,a,staff(a))};
  if(path==="/api/electives"&&method==="GET"){
   requireLearner(a);
-  return {status:200,data:db.prepare("SELECT id,name,job,course_id,practical FROM requirements WHERE org_id=? AND site_id=? AND required=0").all(...scope(a)).filter(r=>r.job==="All jobs"||r.job.toLowerCase()===a.job.toLowerCase())};
+  return {status:200,data:siteRequirements(db,a).filter(r=>!r.required&&matches(r,person(db,a,a.id))).map(({id,name,job,course_id,practical})=>({id,name,job,course_id,practical}))};
  }
  if(path==="/api/electives/enroll"&&method==="POST"){requireLearner(a);return {status:200,data:tx(db,()=>assign(db,a,a.id,input.requirementId,true))};}
  if(path==="/api/courses"&&method==="POST"){
