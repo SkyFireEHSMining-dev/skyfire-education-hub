@@ -130,4 +130,4 @@ async function richSubmit(form){
  return true;
 }
 
-(async()=>{try{S=await api("state");}catch{S=null;}render();})();
+
