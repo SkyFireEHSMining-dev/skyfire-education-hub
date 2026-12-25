@@ -10,7 +10,7 @@ npm run check
 npm test
 npm start
 ```
-Open http://127.0.0.1:8081 on the same computer. No package installation or runtime network service is required. The built-in SQLite database is created in `foundation/data/education.sqlite`; the directory is ignored by Git. Use `SKYFIRE_EDU_DB` to select another local test database and `PORT` to set a loopback port. Node 24 matches the current Intelligence local baseline. The public repository and GitHub Pages site still contain the older fictional course; no production credentials should ever be committed.
+Open http://127.0.0.1:8081 on the same computer. No package installation or runtime network service is required. The built-in SQLite database is created in `foundation/data/education.sqlite`; the directory is ignored by Git. Use `SKYFIRE_EDU_DB` to select another local test database and `PORT` to set a loopback port. Node 24 matches the current Intelligence local baseline. For optional browser verification on a developer machine with Chrome and ChromeDriver installed, run `node test/browser-smoke.mjs`; CI attempts this separately using loopback only. The public repository and GitHub Pages site still contain the older fictional course; no production credentials should ever be committed.
 
 ## Pressure test
 1. Sign in as the **Training Administrator** and open People & Training. Assign the seeded mobile equipment awareness requirement to Jordan. You can also apply the required rule to matching site workers from Settings. A duplicate assignment preserves the open/current cycle.
