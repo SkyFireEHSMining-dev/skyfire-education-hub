@@ -165,11 +165,36 @@ try{
  await click('button[data-action="rule-cancel"]');
  await js("const row=[...document.querySelectorAll('tr')].find(x=>x.textContent.includes('Mobile equipment awareness'));row.querySelector('[data-action=rule-preview]').click();");
  await hasText("Current record");
+ // Continuous learning: publish optional practice, try it as the learner, keep it private.
+ await click('button[data-action="nav"][data-id="learning"]');await heading("Learning Hub");
+ await setValue('form[data-form="c-new"] select[name="kind"]',"practice");
+ await click('form[data-form="c-new"] button[type="submit"]');await hasText("Create practice");
+ await setValue('form[data-form="c-draft"] input[name="title"]',"Fictional learning practice");
+ await setValue('form[data-form="c-draft"] input[name="topic"]',"General awareness");
+ await setValue('form[data-form="c-draft"] textarea[name="summary"]',"Optional practice.");
+ await setValue('form[data-form="c-draft"] textarea[name="content"]',"Read the fictional example.");
+ await setValue('form[data-form="c-draft"] input[name="sourceLabel"]',"Original demo example");
+ await setValue('form[data-form="c-draft"] textarea[name="prompt"]',"Choose the second example.");
+ await setValue('form[data-form="c-draft"] textarea[name="choices"]',"First example\nSecond example");
+ await setValue('form[data-form="c-draft"] input[name="correct"]',"2");
+ await setValue('form[data-form="c-draft"] textarea[name="explanation"]',"The second example is correct.");
+ await click('form[data-form="c-draft"] button[type="submit"]');await heading("Fictional learning practice");
+ await click('form[data-form="c-publish"] input[name="confirm"]');
+ await click('form[data-form="c-publish"] button[type="submit"]');await hasText("Published");
+ await screenshot("21-learning-hub-author");await logout();await login("jordan","Welcome, Jordan");
+ await click('button[data-action="nav"][data-id="learning"]');await heading("Learning Hub");
+ await click('button[data-action="c-open"]');await heading("Fictional learning practice");
+ await click('form[data-form="c-practice"] input[value="0"]');
+ await click('form[data-form="c-practice"] button[type="submit"]');await hasText("Review this explanation");
+ await click('button[data-action="c-save"]');await hasText("Remove from saved");
+ await screenshot("22-learning-hub-practice");
+ await click('button[data-action="c-back"]');await click('button[data-action="c-filter"][data-id="saved"]');await hasText("Fictional learning practice");
+ await logout();await login("admin","Training overview");
  await command("/window/rect",{width:420,height:850});
  await click('button[data-action="nav"][data-id="settings"]');await hasText("Advanced configuration is intended for a larger screen.");
  await screenshot("05-mobile-settings");
  const metrics=await js("return {viewport:innerWidth,scrollWidth:document.documentElement.scrollWidth,overflow:Array.from(document.querySelectorAll('#app *')).filter(e=>e.getBoundingClientRect().right>innerWidth+2&&!e.closest('.nav,.table-wrap')).slice(0,8).map(e=>({tag:e.tagName,cls:e.className,right:e.getBoundingClientRect().right}))}");
  assert.ok(metrics.scrollWidth<=metrics.viewport+2,"Horizontal page overflow: "+JSON.stringify(metrics));
  await logout();await login("supervisor","Crew overview");await click('button[data-action="nav"][data-id="records"]');await hasText("Training register");await screenshot("06-mobile-supervisor");await click('button[data-action="nav"][data-id="workforce"]');await click('button[data-action="w-tab"][data-id="readiness"]');await click('button[data-action="w-filter"][data-id="all"]');await screenshot("18-mobile-readiness");const readyMobile=await js("return {viewport:innerWidth,scrollWidth:document.documentElement.scrollWidth}");assert.ok(readyMobile.scrollWidth<=readyMobile.viewport+2,"Mobile readiness overflow: "+JSON.stringify(readyMobile));await logout();await login("jordan","Welcome, Jordan");await click('button[data-action="nav"][data-id="courses"]');await heading("Course Library");await screenshot("11-mobile-course-library");const mobile=await js("return {viewport:innerWidth,scrollWidth:document.documentElement.scrollWidth}");assert.ok(mobile.scrollWidth<=mobile.viewport+2,"Mobile catalog overflow");
- console.log("Browser smoke passed: original workflows, native course authoring, shared-device check-in, attendance, field coaching, external credential review, and mobile readiness/settings, scoped requirement preview and automatic profile-based assignment.");
+ console.log("Browser smoke passed: original workflows, native course authoring, shared-device check-in, attendance, field coaching, external credential review, and mobile readiness/settings, scoped requirement preview and automatic profile-based assignment, and continuous-learning draft/publish/practice/save.");
 }finally{if(session)try{await command("",undefined,"DELETE");}catch{}driver.kill();await app.close();}
