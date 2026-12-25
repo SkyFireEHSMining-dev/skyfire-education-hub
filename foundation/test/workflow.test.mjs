@@ -111,10 +111,11 @@ test("workforce onboarding, optional requirements, authorization changes and sit
   const onboard=await client(url);
   const s=await onboard.post("login",{username:created.username,password:created.password});assert.equal(s.me.id,created.id);assert.equal(s.people.length,1);
   const optional=await admin.post("requirements",{name:"Optional practice",job:"All jobs",required:false,practical:false,dueDays:7,renewalDays:180,threshold:80},201);
-  await admin.post("apply-requirement",{requirementId:optional.id},400);
-  const batch=await admin.post("apply-requirement",{requirementId:"req-haulage"});
+  await admin.post("requirements/"+optional.id+"/preview",{},400);
+  const plan=await admin.post("requirements/req-haulage/preview",{});
+  const batch=await admin.post("requirements/req-haulage/apply",{confirm:true,token:plan.token});
   assert.equal(batch.eligible,2);assert.equal(batch.created,2);
-  assert.equal((await admin.post("apply-requirement",{requirementId:"req-haulage"})).created,0);
+  const next=await admin.post("requirements/req-haulage/preview",{});assert.equal((await admin.post("requirements/req-haulage/apply",{confirm:true,token:next.token})).created,0);
   await instructor.post("assign",{workerId:created.id,requirementId:optional.id},403);
   await admin.post("permissions",{userId:"instructor",assign:true,evaluate:true,approve:false});
   assert.equal((await instructor.post("assign",{workerId:created.id,requirementId:optional.id})).created,true);
