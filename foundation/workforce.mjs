@@ -1,7 +1,8 @@
+import {matches} from "./rule-policy.mjs";
 // Outside-digital learning: participation, coaching and external credential
 // intake are distinct from approved assignment records and work authorization.
 import {createHash} from "node:crypto";
-import {uid,now,scope,visiblePeople,person,scopedAssignment,fail,text,integer,tx,audit,summarizeAssignment} from "./db.mjs";
+import {uid,now,scope,visiblePeople,siteRequirements,person,scopedAssignment,fail,text,integer,tx,audit,summarizeAssignment} from "./db.mjs";
 import {today,datePlus} from "./training.mjs";
 const staff=a=>a.role!=="learner", reviewer=a=>staff(a)&&a.can_approve;
 const choices=(value,allowed,label)=>{if(!allowed.includes(value))fail(400,"Choose a valid "+label+".");return value;};
@@ -72,14 +73,14 @@ function credentialView(db,a,c){
  return {id:c.id,workerId:c.worker_id,title:c.title,issuer:c.issuer,issuedOn:c.issued_on,expiresOn:c.expires_on,reference:seeFull?c.reference:null,status:c.status,validity:credentialValidity(c),revision:c.revision,submittedAt:c.submitted_at,reviewedAt:c.reviewed_at,reviewedBy:c.reviewed_by?db.prepare("SELECT name FROM users WHERE id=?").get(c.reviewed_by).name:null,reviewNote:seeFull?c.review_note:null,history:seeFull?db.prepare("SELECT event,payload,at FROM audit WHERE org_id=? AND site_id=? AND entity_id=? AND event IN ('external_credential_submitted','external_credential_accepted','external_credential_rejected','external_credential_revoked') ORDER BY rowid").all(...scope(a),c.id).map(x=>({event:x.event.replace("external_credential_",""),at:x.at,note:JSON.parse(x.payload).reviewNote??null})):[],canReview:reviewer(a)&&c.status==="submitted",canRevoke:reviewer(a)&&c.status==="accepted",attachment:attachmentMeta(db,a,"credential",c.id,seeFull||c.status==="accepted"),requirementCredit:false,authorization:false};
 }
 function readiness(db,a){
- const people=visiblePeople(db,a),requirements=db.prepare("SELECT * FROM requirements WHERE org_id=? AND site_id=? AND required=1 ORDER BY name").all(...scope(a));
+ const people=visiblePeople(db,a),requirements=siteRequirements(db,a).filter(r=>r.required&&r.active);
  const rows=[];
- for(const p of people)for(const r of requirements.filter(r=>r.job==="All jobs"||r.job.toLowerCase()===p.job.toLowerCase())){
+ for(const p of people)for(const r of requirements.filter(r=>matches(r,p))){
   const assignment=db.prepare("SELECT * FROM assignments WHERE org_id=? AND site_id=? AND worker_id=? AND requirement_id=? ORDER BY cycle DESC LIMIT 1").get(...scope(a),p.id,r.id);
   const s=assignment?summarizeAssignment(db,assignment):null;
   let status="Not assigned",action="Assign training",priority="attention",dueDate=null,expires=null,canRenewEarly=false;
   if(s){dueDate=s.dueDate;expires=s.record?.validUntil??null;
-   if(s.record?.status==="Current"){if(expires<=datePlus(today(),30)){status="Due soon";priority="soon";action="Start refresher cycle";canRenewEarly=true;}else{status="Current";priority="current";action="No action";}}
+   if(s.record?.status==="Current"){if(r.renewal_window>0&&expires<=datePlus(today(),r.renewal_window)){status="Due soon";priority="soon";action="Start refresher cycle";canRenewEarly=true;}else{status="Current";priority="current";action="No action";}}
    else if(s.record){status=s.record.status;action="Assign eligible renewal";}
    else if(s.cycle>1&&db.prepare("SELECT tr.valid_until FROM training_records tr JOIN assignments prev ON prev.id=tr.assignment_id WHERE prev.worker_id=? AND prev.requirement_id=? AND prev.cycle=? AND tr.revoked_at IS NULL AND tr.valid_until>=?").get(p.id,r.id,s.cycle-1,today())){
     const previous=db.prepare("SELECT tr.valid_until FROM training_records tr JOIN assignments prev ON prev.id=tr.assignment_id WHERE prev.worker_id=? AND prev.requirement_id=? AND prev.cycle=?").get(p.id,r.id,s.cycle-1);
@@ -88,9 +89,9 @@ function readiness(db,a){
    else if(s.overdue){status="Overdue";action=s.status==="Approval pending"?"Review evidence":s.status==="Practical evaluation"?"Schedule practical evaluation":"Follow up on training";}
    else{status=s.status;priority="open";action=s.status==="Approval pending"?"Review evidence":s.status==="Practical evaluation"?"Schedule practical evaluation":"Continue training";}
   }
-  rows.push({workerId:p.id,name:p.name,job:p.job,kind:p.kind,requirementId:r.id,requirement:r.name,assignmentId:assignment?.id??null,cycle:s?.cycle??null,status,action,priority,dueDate,expires,canRenewEarly,authorization:false});
+  rows.push({workerId:p.id,name:p.name,job:p.job,kind:p.kind,department:p.department,renewalWindow:r.renewal_window,requirementId:r.id,requirement:r.name,assignmentId:assignment?.id??null,cycle:s?.cycle??null,status,action,priority,dueDate,expires,canRenewEarly,authorization:false});
  }
- return {rows,requiredRules:requirements.length,asOf:today(),renewalHorizonDays:30};
+ return {rows,requiredRules:requirements.length,asOf:today(),renewalHorizonDays:null};
 }
 export function workforceState(db,a){
  const ids=actorScope(db,a);
