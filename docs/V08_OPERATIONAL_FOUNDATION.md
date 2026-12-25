@@ -41,3 +41,6 @@ Schema 3 adds site-scoped classroom/toolbox sessions and confirmed attendance, a
 5. Validate usability with representative learners, instructors and supervisors before advancing to the first real-data pilot gate.
 
 This increment does not deliver the entire v0.8 milestone. The established six-stage learning model (Learn, Interact, Practice/Apply, Assess, Mastery, Coach/Mentor), creative valid alternatives, podcasts, print routes, attendance, toolbox talks and portable learning portfolios remain requirements for the broader product.
+
+### dev.4 — configurable requirement rules
+See [development notes](V08_DEV4_REQUIREMENTS.md). Schema 4 adds scoped job/department/relationship policy and first-cycle enrollment, reviewed bulk preview and configurable early refresher scheduling. Rule changes/retirement preserve historical evidence.
