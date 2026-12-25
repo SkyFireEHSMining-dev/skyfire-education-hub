@@ -21,10 +21,11 @@ async function waitFor(fn,label,ms=12000){
 const command=(p,d,m)=>wd("/session/"+session+p,d,m);
 const js=(script,...args)=>command("/execute/sync",{script,args});
 async function click(selector){
- const value=await waitFor(()=>command("/element",{using:"css selector",value:selector}),selector);
- const id=value["element-6066-11e4-a52e-4f735466cecf"];await command("/element/"+id+"/click",{});
+ await waitFor(async()=>{const value=await command("/element",{using:"css selector",value:selector});const id=value["element-6066-11e4-a52e-4f735466cecf"];await command("/element/"+id+"/click",{});return true;},selector);
 }
 const hasText=t=>waitFor(()=>js("return document.body.innerText.includes(arguments[0])",t),t);
+const heading=t=>waitFor(()=>js("return document.querySelector('h1')?.textContent === arguments[0]",t),"heading "+t);
+const present=selector=>waitFor(()=>js("return Boolean(document.querySelector(arguments[0]))",selector),selector);
 async function login(user,title){
  await click('button[data-action="fill-login"][data-id="'+user+'"]');
  await click('form[data-form="login"] button[type="submit"]');await hasText(title);
@@ -55,16 +56,16 @@ try{
  await click('form[data-form="assessment"] button[type="submit"]');
  await hasText("Latest result: 100%");await screenshot("02-learner-assessment");await logout();
  await login("instructor","Training overview");
- await click('button[data-action="nav"][data-id="people"]');await click('button[data-action="open"]');await hasText("Practical evaluation");
+ await click('button[data-action="nav"][data-id="people"]');await heading("People & Training");await click('button[data-action="open"]');await present('form[data-form="evaluate"]');
  for(const id of ["recognition","separation","communication","reassess"])await click('form[data-form="evaluate"] input[name="'+id+'"][value="yes"]');
  await setValue('form[data-form="evaluate"] textarea',"Synthetic browser smoke observation.");
  await click('form[data-form="evaluate"] button[type="submit"]');await hasText("Practical criteria met");await logout();
  await login("admin","Training overview");
- await click('button[data-action="nav"][data-id="people"]');await click('button[data-action="open"]');await hasText("Record approval");
+ await click('button[data-action="nav"][data-id="people"]');await heading("People & Training");await click('button[data-action="open"]');await present('form[data-form="approve"]');
  await click('form[data-form="approve"] input[name="confirm"]');await click('form[data-form="approve"] button[type="submit"]');await hasText("Fictional record issued");
  await click('button[data-action="record"]');await hasText("NOT an official training certificate");await screenshot("03-training-record");
  await click('button[data-action="record-back"]');await hasText("Record approval");
- await click('button[data-action="nav"][data-id="integration"]');await hasText("Delivery queue");
+ await click('button[data-action="nav"][data-id="integration"]');await heading("Integration Lab");
  await click('button[data-action="sync"][data-id="true"]');await hasText("Current (demo record only)");await screenshot("04-integration");
  await command("/window/rect",{width:420,height:850});
  await click('button[data-action="nav"][data-id="settings"]');await hasText("Advanced configuration is intended for a larger screen.");
