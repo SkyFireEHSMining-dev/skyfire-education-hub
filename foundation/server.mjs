@@ -1,3 +1,4 @@
+import {communityRoute,communityMedia} from "./community.mjs";
 import {ruleRoute,createRule,setDepartment,autoAssignNew} from "./rules.mjs";
 import {matches} from "./rule-policy.mjs";
 import {workforceRoute,evidenceDownload,personalPortfolio} from "./workforce.mjs";
@@ -12,7 +13,7 @@ import {openDatabase,seed,seedCatalog,catalogList,publishedCourse,uid,now,hashTo
 import {course,publicCourse,scoreExam,today,datePlus,recordValidity} from "./training.mjs";
 const ROOT=fileURLToPath(new URL(".",import.meta.url));
 const assets={
- "/":["public/index.html","text/html; charset=utf-8"],"/app.js":["public/app.js","text/javascript; charset=utf-8"],"/styles.css":["public/styles.css","text/css; charset=utf-8"],"/studio.js":["public/studio.js","text/javascript; charset=utf-8"],"/workforce.js":["public/workforce.js","text/javascript; charset=utf-8"],"/rules.js":["public/rules.js","text/javascript; charset=utf-8"],"/haul-road.webp":["../learning-lab/assets/haul-road.webp","image/webp"],"/conveyor.webp":["../learning-lab/assets/conveyor.webp","image/webp"],"/visibility-demo.mp4":["../learning-lab/assets/visibility-demo.mp4","video/mp4"],"/visibility-demo.vtt":["../learning-lab/assets/visibility-demo.vtt","text/vtt"],"/crest.png":["../learning-lab/assets/skyfire-crest.png","image/png"],"/haul-truck.webp":["../learning-lab/assets/haul-truck.webp","image/webp"]
+ "/":["public/index.html","text/html; charset=utf-8"],"/app.js":["public/app.js","text/javascript; charset=utf-8"],"/styles.css":["public/styles.css","text/css; charset=utf-8"],"/studio.js":["public/studio.js","text/javascript; charset=utf-8"],"/workforce.js":["public/workforce.js","text/javascript; charset=utf-8"],"/rules.js":["public/rules.js","text/javascript; charset=utf-8"],"/community.js":["public/community.js","text/javascript; charset=utf-8"],"/haul-road.webp":["../learning-lab/assets/haul-road.webp","image/webp"],"/conveyor.webp":["../learning-lab/assets/conveyor.webp","image/webp"],"/visibility-demo.mp4":["../learning-lab/assets/visibility-demo.mp4","video/mp4"],"/visibility-demo.vtt":["../learning-lab/assets/visibility-demo.vtt","text/vtt"],"/crest.png":["../learning-lab/assets/skyfire-crest.png","image/png"],"/haul-truck.webp":["../learning-lab/assets/haul-truck.webp","image/webp"]
 };
 const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'","X-Frame-Options":"DENY"};
 function json(res,status,value,extra={}){res.writeHead(status,{...headers,"Content-Type":"application/json; charset=utf-8",...extra});res.end(JSON.stringify(value));}
@@ -91,6 +92,19 @@ export function createApp({dbPath=":memory:",db:provided}={}){
    if(path==="/api/state"&&method==="GET")return json(res,200,state(db,actor));
    if(path==="/api/logout"&&method==="POST"){
     db.prepare("DELETE FROM sessions WHERE token_hash=?").run(hashToken(cookie(req)));return json(res,200,{ok:true},{"Set-Cookie":"sfedu=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"});
+   }
+   if(path==="/api/learning"||path.startsWith("/api/learning/")){
+    const m=path.match(/^\/api\/learning\/([a-zA-Z0-9-]+)\/(media|captions)$/);
+    if(m&&method==="GET"){
+     const f=communityMedia(db,actor,m[1],m[2]==="captions"),n=f.bytes.length,h={...headers,"Content-Type":f.mime,"Accept-Ranges":"bytes","Content-Length":n};
+     if(req.headers.range&&m[2]==="media"){
+      const range=String(req.headers.range).match(/^bytes=(\d*)-(\d*)$/),start=range?.[1]?Number(range[1]):Math.max(0,n-Number(range?.[2])),end=range?.[1]&&range?.[2]?Math.min(n-1,Number(range[2])):n-1;
+      if(!range||(!range[1]&&!range[2])||!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||start>end||start>=n){res.writeHead(416,{...headers,"Content-Range":"bytes */"+n});return res.end();}
+      res.writeHead(206,{...h,"Content-Range":"bytes "+start+"-"+end+"/"+n,"Content-Length":end-start+1});return res.end(f.bytes.subarray(start,end+1));
+     }
+     res.writeHead(200,h);return res.end(f.bytes);
+    }
+    const r=communityRoute(db,actor,path,method,method==="POST"?await body(req,path.endsWith("/media")?11500000:524288):null);return json(res,r.status,r.data);
    }
    if(path==="/api/workforce/portfolio"&&method==="GET"){return json(res,200,personalPortfolio(db,actor),{"Content-Disposition":"attachment; filename=\"skyfire-personal-portfolio-demo.json\""});}
    if(path==="/api/workforce"||path.startsWith("/api/workforce/")){
