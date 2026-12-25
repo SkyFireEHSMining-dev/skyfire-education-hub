@@ -2,6 +2,7 @@ import {DatabaseSync} from "node:sqlite";
 import {randomBytes,randomUUID,scryptSync,timingSafeEqual,createHash} from "node:crypto";
 import {mkdirSync} from "node:fs";
 import {dirname} from "node:path";
+import {rich,seedTemplate,templateId,fingerprint} from "./catalog.mjs";
 import {course,datePlus,today,recordValidity,recordEvent} from "./training.mjs";
 export const uid=()=>randomUUID(), now=()=>new Date().toISOString();
 export const hashToken=v=>createHash("sha256").update(v).digest("hex");
@@ -16,7 +17,7 @@ export function openDatabase(path){
  const db=new DatabaseSync(path);db.exec("PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;");
  db.exec("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY,value TEXT NOT NULL)");
  const version=db.prepare("SELECT value FROM meta WHERE key='schema'").get();
- if(version&&version.value!=="1"){db.close();throw Error("Unsupported schema. Refusing to alter existing database.");}
+ if(version&&!["1","2"].includes(version.value)){db.close();throw Error("Unsupported schema. Refusing to alter existing database.");}
  db.exec(
  "CREATE TABLE IF NOT EXISTS organizations(id TEXT PRIMARY KEY,name TEXT NOT NULL);"+
  "CREATE TABLE IF NOT EXISTS sites(id TEXT PRIMARY KEY,org_id TEXT NOT NULL REFERENCES organizations(id),name TEXT NOT NULL);"+
@@ -35,7 +36,15 @@ export function openDatabase(path){
  "CREATE INDEX IF NOT EXISTS scope_assignments ON assignments(org_id,site_id,worker_id);"+
  "CREATE INDEX IF NOT EXISTS scope_records ON training_records(org_id,site_id,worker_id);"+
  "CREATE INDEX IF NOT EXISTS scope_audit ON audit(org_id,site_id,entity_id);");
- db.prepare("INSERT OR IGNORE INTO meta VALUES('schema','1')").run();return db;
+ tx(db,()=>{
+ db.exec(`CREATE TABLE IF NOT EXISTS catalog_courses(org_id TEXT NOT NULL,site_id TEXT NOT NULL,id TEXT NOT NULL,PRIMARY KEY(org_id,site_id,id));
+ CREATE TABLE IF NOT EXISTS catalog_versions(org_id TEXT NOT NULL,site_id TEXT NOT NULL,course_id TEXT NOT NULL,version INTEGER NOT NULL,content TEXT NOT NULL,digest TEXT NOT NULL,published_by TEXT NOT NULL REFERENCES users(id),published_at TEXT NOT NULL,PRIMARY KEY(org_id,site_id,course_id,version),FOREIGN KEY(org_id,site_id,course_id) REFERENCES catalog_courses(org_id,site_id,id));
+ CREATE TABLE IF NOT EXISTS catalog_drafts(org_id TEXT NOT NULL,site_id TEXT NOT NULL,course_id TEXT NOT NULL,revision INTEGER NOT NULL,content TEXT NOT NULL,updated_by TEXT NOT NULL REFERENCES users(id),updated_at TEXT NOT NULL,PRIMARY KEY(org_id,site_id,course_id),FOREIGN KEY(org_id,site_id,course_id) REFERENCES catalog_courses(org_id,site_id,id));
+ CREATE TABLE IF NOT EXISTS page_completions(assignment_id TEXT NOT NULL REFERENCES assignments(id),page_id TEXT NOT NULL,at TEXT NOT NULL,PRIMARY KEY(assignment_id,page_id));
+ CREATE TABLE IF NOT EXISTS activity_attempts(id TEXT PRIMARY KEY,assignment_id TEXT NOT NULL REFERENCES assignments(id),page_id TEXT NOT NULL,block_id TEXT NOT NULL,response TEXT NOT NULL,correct INTEGER NOT NULL,at TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS reflections(assignment_id TEXT NOT NULL REFERENCES assignments(id),block_id TEXT NOT NULL,response TEXT NOT NULL,at TEXT NOT NULL,PRIMARY KEY(assignment_id,block_id));`);
+ db.prepare("INSERT INTO meta VALUES('schema','2') ON CONFLICT(key) DO UPDATE SET value='2'").run();
+ });return db;
 }
 export function audit(db,actor,entity,event,payload={}){
  db.prepare("INSERT INTO audit VALUES(?,?,?,?,?,?,?,?)").run(uid(),actor.org_id,actor.site_id,actor.id,entity,event,JSON.stringify(payload),now());
@@ -65,6 +74,31 @@ export function seed(db){
    db.prepare("INSERT INTO meta VALUES('seeded','1')").run();
  });
 }
+export function seedCatalog(db){
+ if(db.prepare("SELECT value FROM meta WHERE key='catalog_seeded'").get())return;
+ const c=seedTemplate();
+ tx(db,()=>{for(const a of db.prepare("SELECT * FROM users WHERE role='admin'").all()){
+ db.prepare("INSERT OR IGNORE INTO catalog_courses VALUES(?,?,?)").run(...scope(a),c.id);
+ db.prepare("INSERT OR IGNORE INTO catalog_versions VALUES(?,?,?,?,?,?,?,?)").run(...scope(a),c.id,1,JSON.stringify(c),fingerprint(c),a.id,now());
+ db.prepare("INSERT OR IGNORE INTO requirements VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").run("optional-haulage-"+a.site_id,...scope(a),"Powered Haulage Safety — elective","All jobs",c.id,0,90,365,80,1,a.id,now());
+ }db.prepare("INSERT INTO meta VALUES('catalog_seeded','1')").run();});
+}
+export function publishedCourse(db,actor,id){
+ if(id===course.id)return course;
+ const row=db.prepare("SELECT content FROM catalog_versions WHERE org_id=? AND site_id=? AND course_id=? ORDER BY version DESC LIMIT 1").get(...scope(actor),id);
+ if(!row)fail(404,"Published course not found in your site.");return JSON.parse(row.content);
+}
+export function catalogList(db,actor,staff=false){
+ const rows=db.prepare("SELECT * FROM catalog_courses WHERE org_id=? AND site_id=? ORDER BY id").all(...scope(actor));
+ const items=rows.map(r=>{
+ const pub=db.prepare("SELECT version,content FROM catalog_versions WHERE org_id=? AND site_id=? AND course_id=? ORDER BY version DESC LIMIT 1").get(...scope(actor),r.id);
+ const draft=staff?db.prepare("SELECT revision,content FROM catalog_drafts WHERE org_id=? AND site_id=? AND course_id=?").get(...scope(actor),r.id):null;
+ if(!pub&&!draft)return null;
+ const c=JSON.parse(draft?.content??pub.content);
+ return {id:r.id,title:c.title,duration:c.duration,tags:c.tags,lessonCount:c.lessons.length,version:pub?.version??null,draftRevision:draft?.revision??null};
+ }).filter(Boolean);
+ return [{id:course.id,title:course.title,duration:course.duration,tags:course.tags,lessonCount:course.lessons.length,version:course.version,legacy:true},...items];
+}
 export function scope(actor){return [actor.org_id,actor.site_id];}
 export function visiblePeople(db,actor){
  return db.prepare("SELECT * FROM users WHERE org_id=? AND site_id=? AND role='learner' AND enabled=1 ORDER BY name").all(...scope(actor)).filter(p=>actor.role==="learner"?p.id===actor.id:actor.role==="supervisor"?p.supervisor_id===actor.id:true);
@@ -84,22 +118,23 @@ export function latest(db,table,id){
 }
 export function summarizeAssignment(db,a){
  const snapshot=JSON.parse(a.snapshot);
- const practice=db.prepare("SELECT DISTINCT objective_id FROM practice_attempts WHERE assignment_id=? AND correct=1").all(a.id).map(r=>r.objective_id);
+ const completedPages=rich(snapshot)?db.prepare("SELECT page_id FROM page_completions WHERE assignment_id=?").all(a.id).map(r=>r.page_id):[];
+ const practice=rich(snapshot)?snapshot.lessons.filter(l=>l.pages.every(p=>completedPages.includes(p.id))).map(l=>l.id):db.prepare("SELECT DISTINCT objective_id FROM practice_attempts WHERE assignment_id=? AND correct=1").all(a.id).map(r=>r.objective_id);
  const assessment=latest(db,"assessments",a.id),evaluation=latest(db,"evaluations",a.id);
  const record=db.prepare("SELECT * FROM training_records WHERE assignment_id=?").get(a.id);
  const recordStatus=record?recordValidity(record):null;
- const status=record?recordStatus:assessment?.passed?(a.practical&&!evaluation?.passed?"Practical evaluation":"Approval pending"):practice.length===snapshot.lessons.length?"Assessment ready":practice.length?"In progress":"Assigned";
- return {id:a.id,worker_id:a.worker_id,requirement_id:a.requirement_id,cycle:a.cycle,courseTitle:snapshot.title,courseVersion:a.course_version,assignedAt:a.assigned_at,dueDate:a.due_date,renewalDays:a.renewal_days,threshold:a.threshold,practical:!!a.practical,completedObjectives:practice,totalObjectives:snapshot.lessons.length,score:assessment?.score??null,criticalPassed:assessment?!!assessment.critical_passed:null,assessmentPassed:!!assessment?.passed,evaluationPassed:!!evaluation?.passed,status,overdue:!record&&a.due_date<today(),record:record?publicRecord(record):null};
+ const status=record?recordStatus:assessment?.passed?(a.practical&&!evaluation?.passed?"Practical evaluation":"Approval pending"):practice.length===snapshot.lessons.length?"Assessment ready":(practice.length||completedPages.length)?"In progress":"Assigned";
+ return {id:a.id,worker_id:a.worker_id,requirement_id:a.requirement_id,cycle:a.cycle,courseTitle:snapshot.title,courseId:snapshot.id,courseVersion:a.course_version,assignedAt:a.assigned_at,dueDate:a.due_date,renewalDays:a.renewal_days,threshold:a.threshold,practical:!!a.practical,completedPages,totalPages:rich(snapshot)?snapshot.lessons.reduce((n,l)=>n+l.pages.length,0):snapshot.lessons.length,completedObjectives:practice,totalObjectives:snapshot.lessons.length,score:assessment?.score??null,criticalPassed:assessment?!!assessment.critical_passed:null,assessmentPassed:!!assessment?.passed,evaluationPassed:!!evaluation?.passed,status,overdue:!record&&a.due_date<today(),record:record?publicRecord(record):null};
 }
 export function publicRecord(r){return {id:r.id,assignmentId:r.assignment_id,personId:r.worker_id,courseId:r.course_id,courseVersion:r.course_version,issuedAt:r.issued_at,validUntil:r.valid_until,approvedBy:r.approved_by,revision:r.revision,revokedAt:r.revoked_at,status:recordValidity(r),evidenceType:"Fictional training record",authorization:false};}
-export function assign(db,actor,workerId,requirementId){
- if(!actor.can_assign||actor.role==="learner")fail(403,"Assignment permission required.");
+export function assign(db,actor,workerId,requirementId,self=false){
  const p=person(db,actor,workerId),r=requirement(db,actor,requirementId);
+ if(self?(actor.role!=="learner"||actor.id!==workerId||r.required):(!actor.can_assign||actor.role==="learner"))fail(403,"Assignment permission required.");
  if(r.job!=="All jobs"&&r.job.toLowerCase()!==p.job.toLowerCase())fail(400,"The requirement does not apply to this job.");
  const previous=db.prepare("SELECT * FROM assignments WHERE worker_id=? AND requirement_id=? ORDER BY cycle DESC LIMIT 1").get(p.id,r.id);
  if(previous){const last=db.prepare("SELECT * FROM training_records WHERE assignment_id=?").get(previous.id);if(!last||recordValidity(last)==="Current")return {created:false,id:previous.id};}
- const id=uid(),cycle=(previous?.cycle??0)+1;
- db.prepare("INSERT INTO assignments VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").run(id,actor.org_id,actor.site_id,p.id,r.id,cycle,now(),datePlus(today(),r.due_days),r.renewal_days,r.threshold,r.practical,course.id,course.version,JSON.stringify(course),actor.id);
+ const id=uid(),cycle=(previous?.cycle??0)+1,c=publishedCourse(db,actor,r.course_id);
+ db.prepare("INSERT INTO assignments VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").run(id,actor.org_id,actor.site_id,p.id,r.id,cycle,now(),datePlus(today(),r.due_days),r.renewal_days,r.threshold,r.practical,c.id,c.version,JSON.stringify(c),actor.id);
  audit(db,actor,id,"assigned",{workerId:p.id,requirementId:r.id,cycle});return {created:true,id};
 }
 export function enqueueRecord(db,actor,record,kind){
