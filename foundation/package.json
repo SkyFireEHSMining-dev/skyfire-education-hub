@@ -1,6 +1,6 @@
 {
   "name": "skyfire-education-foundation",
-  "version": "0.8.0-dev.5",
+  "version": "0.8.0-dev.6",
   "private": true,
   "type": "module",
   "engines": {
@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test test/*.test.mjs",
-    "check": "node --check server.mjs && node --check db.mjs && node --check training.mjs && node --check public/app.js && node --check catalog.mjs && node --check course-routes.mjs && node --check public/studio.js && node --check workforce.mjs && node --check workforce-schema.mjs && node --check public/workforce.js && node --check rules.mjs && node --check rule-policy.mjs && node --check public/rules.js && node --check community.mjs && node --check community-schema.mjs && node --check public/community.js",
+    "check": "node --check server.mjs && node --check db.mjs && node --check training.mjs && node --check public/app.js && node --check catalog.mjs && node --check course-routes.mjs && node --check public/studio.js && node --check workforce.mjs && node --check workforce-schema.mjs && node --check public/workforce.js && node --check rules.mjs && node --check rule-policy.mjs && node --check public/rules.js && node --check community.mjs && node --check community-schema.mjs && node --check public/community.js && node --check development-schema.mjs && node --check development.mjs && node --check portability.mjs && node --check public/development.js",
     "backup": "node backup.mjs"
   }
 }
