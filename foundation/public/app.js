@@ -7,7 +7,7 @@ const btn=(label,action,id="",cls="secondary")=>'<button type="button" class="'+
 const pill=x=>'<span class="pill '+(["Current","Current (demo record only)","Passed"].includes(x)?"good":["Revoked","Expired","Overdue","Stale — update pending"].includes(x)?"bad":["Approval pending","Practical evaluation","Assessment ready"].includes(x)?"warn":"")+'">'+E(x)+'</span>';
 const empty=t=>'<div class="empty">'+E(t)+'</div>';
 const personName=id=>S.people.find(p=>p.id===id)?.name??id;
-const brand=()=>'<div class="brand"><img src="/crest.png" alt="SkyFire Safety phoenix crest"><span>SkyFire Education<small>Operational Foundation · v0.8 dev.4</small></span></div>';
+const brand=()=>'<div class="brand"><img src="/crest.png" alt="SkyFire Safety phoenix crest"><span>SkyFire Education<small>Operational Foundation · v0.8 dev.5</small></span></div>';
 function toast(message,bad=false){clearTimeout(noticeTimer);status.textContent=message;status.className="status visible"+(bad?" error":"");noticeTimer=setTimeout(()=>status.className="status",5500);}
 async function api(path,body){
  const opts={headers:{Accept:"application/json"}};
@@ -24,14 +24,14 @@ function login(){
  root.innerHTML='<main id="main" class="login">'+brand()+'<div class="notice">Local development only. Use fictional accounts and fictional training data. Do not expose this server or enter actual company or employee information.</div><div class="card"><div class="pagehead"><h1>Sign in</h1><p class="muted">Choose a fictional account to test the training lifecycle. Each account has its own server-checked access.</p></div><form data-form="login" class="stack"><label>Username<input name="username" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><button type="submit">Sign in</button></form><div class="divider"><h3>Fictional test accounts</h3><div class="quick">'+[["Training administrator","admin"],["Learner · Jordan","jordan"],["Instructor","instructor"],["Crew supervisor","supervisor"],["Learner · Avery","avery"],["Other company administrator","other"],["Granite site administrator","granite"]].map(([label,id])=>btn(label,"fill-login",id)).join("")+'</div></div></div></main>';
 }
 function nav(){
- const items=S.me.role==="learner"?[["home","Personal Learning","◉"],["courses","Course Library","▥"],["workforce","My Learning Evidence","◫"],["records","My Training Records","▤"]]:[["home","Overview","◉"],["people","People & Training","♟"],["workforce","Learning Activity","◫"],["records","Training Records","▤"],...(["admin","instructor"].includes(S.me.role)?[["courses","Courses","▥"]]:[]),...(S.me.role==="admin"?[["settings","Settings","⚙"],["integration","Integration Lab","⇄"]]:[])];
+ const items=S.me.role==="learner"?[["home","Personal Learning","◉"],["courses","Course Library","▥"],["learning","Learning Hub","◈"],["workforce","My Learning Evidence","◫"],["records","My Training Records","▤"]]:[["home","Overview","◉"],["people","People & Training","♟"],["workforce","Learning Activity","◫"],["learning","Learning Hub","◈"],["records","Training Records","▤"],...(["admin","instructor"].includes(S.me.role)?[["courses","Courses","▥"]]:[]),...(S.me.role==="admin"?[["settings","Settings","⚙"],["integration","Integration Lab","⇄"]]:[])];
  return '<aside class="sidebar">'+brand()+'<button class="secondary collapse" data-action="collapse" type="button" aria-label="'+(collapsed?"Expand":"Collapse")+' navigation">'+(collapsed?"›":"‹ Collapse navigation")+'</button><nav class="nav" aria-label="Workspace">'+items.map(([id,label,sym])=>'<button type="button" title="'+E(label)+'" class="'+(view===id||(view==="detail"&&returnView===id)?"active":"")+'" data-action="nav" data-id="'+id+'" '+(view===id?'aria-current="page"':"")+'><span class="sym" aria-hidden="true">'+sym+'</span><span class="label">'+label+'</span></button>').join("")+'</nav><div class="sidefoot small">Continuous learning. Safer work.<br>Fictional local environment only.</div></aside>';
 }
 function render(){
  if(typeof stationMode!=="undefined"&&stationMode)return stationPage();
  if(!S)return login();
  let content;
- if(view==="detail"&&detail)content=detailPage();else if(view==="record"&&record)content=recordPage();else if(view==="workforce")content=workforcePage();else if(view==="courses")content=catalogPage();else if(view==="studio")content='<div class="notice mobile-note">Course authoring is for a computer or tablet. Use a larger screen.</div><div class="desktop-config">'+courseStudioPage()+"</div>";else if(view==="people")content=peoplePage();else if(view==="records")content=recordsPage();else if(view==="settings")content=settingsPage();else if(view==="integration"&&integration)content=integrationPage();else content=home();
+ if(view==="detail"&&detail)content=detailPage();else if(view==="record"&&record)content=recordPage();else if(view==="workforce")content=workforcePage();else if(view==="learning")content=communityPage();else if(view==="courses")content=catalogPage();else if(view==="studio")content='<div class="notice mobile-note">Course authoring is for a computer or tablet. Use a larger screen.</div><div class="desktop-config">'+courseStudioPage()+"</div>";else if(view==="people")content=peoplePage();else if(view==="records")content=recordsPage();else if(view==="settings")content=settingsPage();else if(view==="integration"&&integration)content=integrationPage();else content=home();
  root.innerHTML='<div class="shell '+(collapsed?"collapsed":"")+'">'+nav()+'<div class="content"><header class="topbar"><div><strong>'+E(S.site)+' · Training Hub</strong><small class="muted">'+E(S.org)+'</small></div><div class="row"><div class="right"><strong>'+E(S.me.name)+'</strong><small class="muted">'+E(roleNames[S.me.role])+'</small></div>'+btn("Sign out","logout")+'</div></header><main id="main" class="main"><div class="notice no-print">Fictional development environment · No real records or work authorization.</div>'+content+'</main></div></div>';
  if(view==="people")refreshRequirementOptions();
 }
@@ -95,6 +95,7 @@ function integrationPage(){return head("Integration Lab","Simulate exchanging mi
 function formValues(form){return Object.fromEntries(new FormData(form));}
 async function submit(form){
  const type=form.dataset.form,v=formValues(form);
+ if(await communitySubmit(form))return;
  if(await ruleSubmit(form))return;
  if(await workforceSubmit(form))return;
  if(await richSubmit(form))return;
@@ -111,13 +112,14 @@ async function submit(form){
 }
 async function act(action,id){
  if(action==="w-ready"){if(!discardOkay())return;await refresh();await openWorkforce();view="workforce";wTab="readiness";render();return;}
+ if(await communityAction(action,id))return;
  if(await ruleAction(action,id))return;
  if(await workforceAction(action,id))return;
  if(await studioAction(action,id))return;
  if(action==="fill-login"){const f=root.querySelector('form[data-form="login"]');f.elements.username.value=id;f.elements.password.value="SkyFireDemo-Only!";f.elements.username.focus();return;}
  if(action==="collapse"){collapsed=!collapsed;render();return;}
- if(action==="logout"){if(!discardOkay())return;dirty=false;editCourse=null;studio=null;await api("logout",{});S=null;W=null;rulePreview=null;ruleEditor=null;profileEditor=null;detail=null;record=null;integration=null;onboarding=null;feedback=null;view="home";render();return;}
- if(action==="nav"){if(!discardOkay())return;rulePreview=null;ruleEditor=null;profileEditor=null;dirty=false;editCourse=null;studio=null;view=id;detail=null;record=null;feedback=null;onboarding=null;if(view==="workforce"){await refresh();await openWorkforce();}else if(view==="integration")integration=await api("integration");else if(view==="courses"){courseList=await api("courses");electives=S.me.role==="learner"?await api("electives"):[];}else await refresh();render();return;}
+ if(action==="logout"){if(!discardOkay())return;dirty=false;editCourse=null;studio=null;await api("logout",{});S=null;W=null;C=null;cSelected=null;cDraft=null;communityRefs=[];rulePreview=null;ruleEditor=null;profileEditor=null;detail=null;record=null;integration=null;onboarding=null;feedback=null;view="home";render();return;}
+ if(action==="nav"){if(!discardOkay())return;rulePreview=null;ruleEditor=null;profileEditor=null;dirty=false;editCourse=null;studio=null;view=id;detail=null;record=null;feedback=null;onboarding=null;if(view==="workforce"){await refresh();await openWorkforce();}else if(view==="learning"){await refresh();await openCommunity();}else if(view==="integration")integration=await api("integration");else if(view==="courses"){courseList=await api("courses");electives=S.me.role==="learner"?await api("electives"):[];}else await refresh();render();return;}
  if(action==="open"){await openAssignment(id);return;}
  if(action==="back"){view=returnView;detail=null;feedback=null;await refresh();if(view==="workforce")W=await api("workforce");render();return;}
  if(action==="objective"){selectedObjective=id;feedback=null;render();return;}
