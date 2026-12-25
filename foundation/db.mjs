@@ -1,0 +1,121 @@
+import {DatabaseSync} from "node:sqlite";
+import {randomBytes,randomUUID,scryptSync,timingSafeEqual,createHash} from "node:crypto";
+import {mkdirSync} from "node:fs";
+import {dirname} from "node:path";
+import {course,datePlus,today,recordValidity,recordEvent} from "./training.mjs";
+export const uid=()=>randomUUID(), now=()=>new Date().toISOString();
+export const hashToken=v=>createHash("sha256").update(v).digest("hex");
+export const passwordHash=(p,s=randomBytes(16).toString("hex"))=>s+":"+scryptSync(p,s,64).toString("hex");
+export function verifyPassword(p,h){try{const [s,expected]=h.split(":");return timingSafeEqual(scryptSync(p,s,64),Buffer.from(expected,"hex"));}catch{return false;}}
+export function fail(status,message){throw Object.assign(new Error(message),{status});}
+export function text(v,label,max=160){if(typeof v!=="string"||!v.trim()||v.length>max)fail(400,label+" is required (max "+max+" characters).");return v.trim();}
+export function integer(v,label,min,max){if(!Number.isInteger(v)||v<min||v>max)fail(400,label+" must be between "+min+" and "+max+".");return v;}
+export function tx(db,fn){db.exec("BEGIN IMMEDIATE");try{const result=fn();db.exec("COMMIT");return result;}catch(e){db.exec("ROLLBACK");throw e;}}
+export function openDatabase(path){
+ if(path!==":memory:")mkdirSync(dirname(path),{recursive:true});
+ const db=new DatabaseSync(path);db.exec("PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;");
+ db.exec("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY,value TEXT NOT NULL)");
+ const version=db.prepare("SELECT value FROM meta WHERE key='schema'").get();
+ if(version&&version.value!=="1"){db.close();throw Error("Unsupported schema. Refusing to alter existing database.");}
+ db.exec(
+ "CREATE TABLE IF NOT EXISTS organizations(id TEXT PRIMARY KEY,name TEXT NOT NULL);"+
+ "CREATE TABLE IF NOT EXISTS sites(id TEXT PRIMARY KEY,org_id TEXT NOT NULL REFERENCES organizations(id),name TEXT NOT NULL);"+
+ "CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,org_id TEXT NOT NULL REFERENCES organizations(id),site_id TEXT NOT NULL REFERENCES sites(id),name TEXT NOT NULL,username TEXT UNIQUE NOT NULL,password_hash TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('admin','instructor','supervisor','learner')),job TEXT NOT NULL,supervisor_id TEXT REFERENCES users(id),kind TEXT NOT NULL CHECK(kind IN ('employee','contractor')),can_assign INTEGER NOT NULL DEFAULT 0,can_evaluate INTEGER NOT NULL DEFAULT 0,can_approve INTEGER NOT NULL DEFAULT 0,enabled INTEGER NOT NULL DEFAULT 1);"+
+ "CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),csrf TEXT NOT NULL,expires INTEGER NOT NULL);"+
+ "CREATE TABLE IF NOT EXISTS requirements(id TEXT PRIMARY KEY,org_id TEXT NOT NULL REFERENCES organizations(id),site_id TEXT NOT NULL REFERENCES sites(id),name TEXT NOT NULL,job TEXT NOT NULL,course_id TEXT NOT NULL,required INTEGER NOT NULL CHECK(required IN (0,1)),due_days INTEGER NOT NULL,renewal_days INTEGER NOT NULL,threshold INTEGER NOT NULL,practical INTEGER NOT NULL CHECK(practical IN (0,1)),created_by TEXT NOT NULL REFERENCES users(id),created_at TEXT NOT NULL);"+
+ "CREATE TABLE IF NOT EXISTS assignments(id TEXT PRIMARY KEY,org_id TEXT NOT NULL REFERENCES organizations(id),site_id TEXT NOT NULL REFERENCES sites(id),worker_id TEXT NOT NULL REFERENCES users(id),requirement_id TEXT NOT NULL REFERENCES requirements(id),cycle INTEGER NOT NULL,assigned_at TEXT NOT NULL,due_date TEXT NOT NULL,renewal_days INTEGER NOT NULL,threshold INTEGER NOT NULL,practical INTEGER NOT NULL,course_id TEXT NOT NULL,course_version INTEGER NOT NULL,snapshot TEXT NOT NULL,assigned_by TEXT NOT NULL REFERENCES users(id),UNIQUE(worker_id,requirement_id,cycle));"+
+ "CREATE TABLE IF NOT EXISTS practice_attempts(id TEXT PRIMARY KEY,assignment_id TEXT NOT NULL REFERENCES assignments(id),objective_id TEXT NOT NULL,choice INTEGER NOT NULL,correct INTEGER NOT NULL,at TEXT NOT NULL);"+
+ "CREATE TABLE IF NOT EXISTS assessments(id TEXT PRIMARY KEY,assignment_id TEXT NOT NULL REFERENCES assignments(id),score REAL NOT NULL,critical_passed INTEGER NOT NULL,passed INTEGER NOT NULL,answers TEXT NOT NULL,at TEXT NOT NULL);"+
+ "CREATE TABLE IF NOT EXISTS evaluations(id TEXT PRIMARY KEY,assignment_id TEXT NOT NULL REFERENCES assignments(id),evaluator_id TEXT NOT NULL REFERENCES users(id),criteria TEXT NOT NULL,passed INTEGER NOT NULL,note TEXT NOT NULL,at TEXT NOT NULL);"+
+ "CREATE TABLE IF NOT EXISTS training_records(id TEXT PRIMARY KEY,assignment_id TEXT UNIQUE NOT NULL REFERENCES assignments(id),org_id TEXT NOT NULL REFERENCES organizations(id),site_id TEXT NOT NULL REFERENCES sites(id),worker_id TEXT NOT NULL REFERENCES users(id),course_id TEXT NOT NULL,course_version INTEGER NOT NULL,issued_at TEXT NOT NULL,valid_until TEXT NOT NULL,approved_by TEXT NOT NULL REFERENCES users(id),assessment_id TEXT NOT NULL REFERENCES assessments(id),evaluation_id TEXT REFERENCES evaluations(id),revision INTEGER NOT NULL DEFAULT 1,revoked_at TEXT,revoked_by TEXT REFERENCES users(id),revoke_reason TEXT);"+
+ "CREATE TABLE IF NOT EXISTS audit(id TEXT PRIMARY KEY,org_id TEXT NOT NULL,site_id TEXT NOT NULL,actor_id TEXT NOT NULL REFERENCES users(id),entity_id TEXT NOT NULL,event TEXT NOT NULL,payload TEXT NOT NULL,at TEXT NOT NULL);"+
+ "CREATE TABLE IF NOT EXISTS outbox(id TEXT PRIMARY KEY,org_id TEXT NOT NULL,site_id TEXT NOT NULL,record_id TEXT NOT NULL REFERENCES training_records(id),revision INTEGER NOT NULL,payload TEXT NOT NULL,state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','simulated')),created_at TEXT NOT NULL,delivered_at TEXT,UNIQUE(record_id,revision));"+
+ "CREATE TABLE IF NOT EXISTS intelligence_projection(record_id TEXT PRIMARY KEY,org_id TEXT NOT NULL,site_id TEXT NOT NULL,revision INTEGER NOT NULL,payload TEXT NOT NULL,verified_at TEXT NOT NULL);"+
+ "CREATE INDEX IF NOT EXISTS scope_people ON users(org_id,site_id,supervisor_id);"+
+ "CREATE INDEX IF NOT EXISTS scope_assignments ON assignments(org_id,site_id,worker_id);"+
+ "CREATE INDEX IF NOT EXISTS scope_records ON training_records(org_id,site_id,worker_id);"+
+ "CREATE INDEX IF NOT EXISTS scope_audit ON audit(org_id,site_id,entity_id);");
+ db.prepare("INSERT OR IGNORE INTO meta VALUES('schema','1')").run();return db;
+}
+export function audit(db,actor,entity,event,payload={}){
+ db.prepare("INSERT INTO audit VALUES(?,?,?,?,?,?,?,?)").run(uid(),actor.org_id,actor.site_id,actor.id,entity,event,JSON.stringify(payload),now());
+}
+export function safeUser(u){return {id:u.id,org_id:u.org_id,site_id:u.site_id,name:u.name,username:u.username,role:u.role,job:u.job,kind:u.kind,supervisor_id:u.supervisor_id,can_assign:!!u.can_assign,can_evaluate:!!u.can_evaluate,can_approve:!!u.can_approve};}
+export function seed(db){
+ if(db.prepare("SELECT value FROM meta WHERE key='seeded'").get())return;
+ tx(db,()=>{
+   db.prepare("INSERT INTO organizations VALUES(?,?)").run("demo-org","SkyFire demonstration company");
+   db.prepare("INSERT INTO organizations VALUES(?,?)").run("separate-org","Independent fictional operator");
+   for(const s of [["juniper","demo-org","Juniper Ridge"],["granite","demo-org","Granite Basin"],["other","separate-org","Other operation"]])db.prepare("INSERT INTO sites VALUES(?,?,?)").run(...s);
+   const add=db.prepare("INSERT INTO users(id,org_id,site_id,name,username,password_hash,role,job,supervisor_id,kind,can_assign,can_evaluate,can_approve) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)");
+   const pw=passwordHash("SkyFireDemo-Only!");
+   const accounts=[
+    ["admin","demo-org","juniper","Demo Training Administrator","admin","admin","Training administrator",null,"employee",1,0,1],
+    ["supervisor","demo-org","juniper","Demo Crew Supervisor","supervisor","supervisor","Supervisor",null,"employee",1,0,0],
+    ["instructor","demo-org","juniper","Demo Instructor","instructor","instructor","Instructor",null,"employee",0,1,0],
+    ["jordan","demo-org","juniper","Jordan Reyes","jordan","learner","Mine worker","supervisor","employee",0,0,0],
+    ["avery","demo-org","juniper","Avery Chen","avery","learner","Maintenance technician",null,"contractor",0,0,0],
+    ["granite-admin","demo-org","granite","Granite Administrator","granite","admin","Training administrator",null,"employee",1,0,1],
+    ["granite-worker","demo-org","granite","Granite Worker","graniteworker","learner","Mine worker",null,"employee",0,0,0],
+    ["other-admin","separate-org","other","Other Operator Administrator","other","admin","Training administrator",null,"employee",1,0,1],
+    ["other-worker","separate-org","other","Other Operator Worker","otherworker","learner","Mine worker",null,"employee",0,0,0]
+   ];
+   for(const [id,org,site,name,username,role,job,sup,kind,assign,evaluate,approve] of accounts)add.run(id,org,site,name,username,pw,role,job,sup,kind,assign,evaluate,approve);
+   db.prepare("INSERT INTO requirements VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").run("req-haulage","demo-org","juniper","Mobile equipment awareness","Mine worker",course.id,1,14,365,80,1,"admin",now());
+   db.prepare("INSERT INTO meta VALUES('seeded','1')").run();
+ });
+}
+export function scope(actor){return [actor.org_id,actor.site_id];}
+export function visiblePeople(db,actor){
+ return db.prepare("SELECT * FROM users WHERE org_id=? AND site_id=? AND role='learner' AND enabled=1 ORDER BY name").all(...scope(actor)).filter(p=>actor.role==="learner"?p.id===actor.id:actor.role==="supervisor"?p.supervisor_id===actor.id:true);
+}
+export function person(db,actor,id){
+ const p=visiblePeople(db,actor).find(p=>p.id===id);if(!p)fail(404,"Learner not found in your scope.");return p;
+}
+export function scopedAssignment(db,actor,id){
+ const a=db.prepare("SELECT * FROM assignments WHERE id=? AND org_id=? AND site_id=?").get(id,...scope(actor));if(!a)fail(404,"Assignment not found.");person(db,actor,a.worker_id);return a;
+}
+export function requirement(db,actor,id){
+ const r=db.prepare("SELECT * FROM requirements WHERE id=? AND org_id=? AND site_id=?").get(id,...scope(actor));if(!r)fail(404,"Requirement not found.");return r;
+}
+export function latest(db,table,id){
+ if(!["assessments","evaluations"].includes(table))throw Error("Invalid history");
+ return db.prepare("SELECT * FROM "+table+" WHERE assignment_id=? ORDER BY rowid DESC LIMIT 1").get(id);
+}
+export function summarizeAssignment(db,a){
+ const snapshot=JSON.parse(a.snapshot);
+ const practice=db.prepare("SELECT DISTINCT objective_id FROM practice_attempts WHERE assignment_id=? AND correct=1").all(a.id).map(r=>r.objective_id);
+ const assessment=latest(db,"assessments",a.id),evaluation=latest(db,"evaluations",a.id);
+ const record=db.prepare("SELECT * FROM training_records WHERE assignment_id=?").get(a.id);
+ const recordStatus=record?recordValidity(record):null;
+ const status=record?recordStatus:assessment?.passed?(a.practical&&!evaluation?.passed?"Practical evaluation":"Approval pending"):practice.length===snapshot.lessons.length?"Assessment ready":practice.length?"In progress":"Assigned";
+ return {id:a.id,worker_id:a.worker_id,requirement_id:a.requirement_id,cycle:a.cycle,courseTitle:snapshot.title,courseVersion:a.course_version,assignedAt:a.assigned_at,dueDate:a.due_date,renewalDays:a.renewal_days,threshold:a.threshold,practical:!!a.practical,completedObjectives:practice,totalObjectives:snapshot.lessons.length,score:assessment?.score??null,criticalPassed:assessment?!!assessment.critical_passed:null,assessmentPassed:!!assessment?.passed,evaluationPassed:!!evaluation?.passed,status,overdue:!record&&a.due_date<today(),record:record?publicRecord(record):null};
+}
+export function publicRecord(r){return {id:r.id,assignmentId:r.assignment_id,personId:r.worker_id,courseId:r.course_id,courseVersion:r.course_version,issuedAt:r.issued_at,validUntil:r.valid_until,approvedBy:r.approved_by,revision:r.revision,revokedAt:r.revoked_at,status:recordValidity(r),evidenceType:"Fictional training record",authorization:false};}
+export function assign(db,actor,workerId,requirementId){
+ if(!actor.can_assign||actor.role==="learner")fail(403,"Assignment permission required.");
+ const p=person(db,actor,workerId),r=requirement(db,actor,requirementId);
+ if(r.job!=="All jobs"&&r.job.toLowerCase()!==p.job.toLowerCase())fail(400,"The requirement does not apply to this job.");
+ const previous=db.prepare("SELECT * FROM assignments WHERE worker_id=? AND requirement_id=? ORDER BY cycle DESC LIMIT 1").get(p.id,r.id);
+ if(previous){const last=db.prepare("SELECT * FROM training_records WHERE assignment_id=?").get(previous.id);if(!last||recordValidity(last)==="Current")return {created:false,id:previous.id};}
+ const id=uid(),cycle=(previous?.cycle??0)+1;
+ db.prepare("INSERT INTO assignments VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").run(id,actor.org_id,actor.site_id,p.id,r.id,cycle,now(),datePlus(today(),r.due_days),r.renewal_days,r.threshold,r.practical,course.id,course.version,JSON.stringify(course),actor.id);
+ audit(db,actor,id,"assigned",{workerId:p.id,requirementId:r.id,cycle});return {created:true,id};
+}
+export function enqueueRecord(db,actor,record,kind){
+ const id=uid(),at=now(),payload=recordEvent({...record,event_id:id},kind,at);
+ db.prepare("INSERT INTO outbox(id,org_id,site_id,record_id,revision,payload,created_at) VALUES(?,?,?,?,?,?,?)").run(id,...scope(actor),record.id,record.revision,JSON.stringify(payload),at);
+ return id;
+}
+export function syncSimulation(db,actor,available){
+ if(actor.role!=="admin")fail(403,"Administrator required.");
+ const rows=db.prepare("SELECT * FROM outbox WHERE org_id=? AND site_id=? AND state='pending' ORDER BY rowid").all(...scope(actor));
+ if(!available)return {simulated:0,pending:rows.length,state:"simulated_unavailable"};
+ for(const e of rows){
+   const at=now();
+   db.prepare("INSERT INTO intelligence_projection VALUES(?,?,?,?,?,?) ON CONFLICT(record_id) DO UPDATE SET revision=excluded.revision,payload=excluded.payload,verified_at=excluded.verified_at WHERE excluded.revision>intelligence_projection.revision").run(e.record_id,e.org_id,e.site_id,e.revision,e.payload,at);
+   db.prepare("UPDATE outbox SET state='simulated',delivered_at=? WHERE id=?").run(at,e.id);
+ }
+ audit(db,actor,"integration-simulator","simulated_delivery",{events:rows.length});
+ return {simulated:rows.length,pending:0,state:"simulation_only"};
+}
