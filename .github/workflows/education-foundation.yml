@@ -1,0 +1,23 @@
+name: Education foundation checks
+on:
+  pull_request:
+    paths:
+      - 'foundation/**'
+      - '.github/workflows/education-foundation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  local-development-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: foundation
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm run check
+      - run: npm test
