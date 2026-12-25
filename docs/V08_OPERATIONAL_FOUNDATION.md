@@ -47,3 +47,6 @@ See [development notes](V08_DEV4_REQUIREMENTS.md). Schema 4 adds scoped job/depa
 
 ### dev.5 — continuous learning
 See [research and release notes](V08_DEV5_CONTINUOUS_LEARNING.md). Schema 5 adds governed optional content, authenticated local media, private learner saves/practice/review, acknowledgement of announcements, and all-worker published reference reuse. This does not change formal record or integration rules.
+
+### dev.6 — learning evidence, coaching and credential portability
+See [research, scope and workflow acceptance handoff](V08_DEV6_LEARNING_AND_PORTABILITY.md). Schema 6 adds objective rehearsal, mentoring plans and notes, contextual learner feedback and unverified portable claims. Explicit independent-assessment mappings and local video checkpoints are opt-in author settings. All formal records still require separate evaluation and approval; external claims and voluntary learning are not automatic requirement credit. The next milestone is a fictional end-to-end usability and workflow acceptance sprint, not feature expansion or real-data rollout.
