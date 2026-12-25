@@ -159,7 +159,7 @@ try{
  await setValue('form[data-form="worker-profile"] input[name="department"]',"Maintenance");
  await click('form[data-form="worker-profile"] input[name="confirm"]');await click('form[data-form="worker-profile"] button[type="submit"]');
  await hasText("1 automatically assigned");
- await click('button[data-action="nav"][data-id="settings"]');
+ await click('button[data-action="nav"][data-id="settings"]');await heading("Settings");await hasText("Fictional contractor orientation");
  await js("const row=[...document.querySelectorAll('tr')].find(x=>x.textContent.includes('Fictional contractor orientation'));row.querySelector('[data-action=rule-preview]').click();");
  await hasText("Existing open cycle");await screenshot("20-rule-scoped-preview");
  await click('button[data-action="rule-cancel"]');
