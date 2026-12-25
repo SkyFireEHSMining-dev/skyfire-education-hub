@@ -1,3 +1,4 @@
+import {ruleSchema,policySelect,policyJoin,matches} from "./rule-policy.mjs";
 import {workforceSchema} from "./workforce-schema.mjs";
 import {DatabaseSync} from "node:sqlite";
 import {randomBytes,randomUUID,scryptSync,timingSafeEqual,createHash} from "node:crypto";
@@ -18,7 +19,7 @@ export function openDatabase(path){
  const db=new DatabaseSync(path);db.exec("PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;");
  db.exec("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY,value TEXT NOT NULL)");
  const version=db.prepare("SELECT value FROM meta WHERE key='schema'").get();
- if(version&&!["1","2","3"].includes(version.value)){db.close();throw Error("Unsupported schema. Refusing to alter existing database.");}
+ if(version&&!["1","2","3","4"].includes(version.value)){db.close();throw Error("Unsupported schema. Refusing to alter existing database.");}
  db.exec(
  "CREATE TABLE IF NOT EXISTS organizations(id TEXT PRIMARY KEY,name TEXT NOT NULL);"+
  "CREATE TABLE IF NOT EXISTS sites(id TEXT PRIMARY KEY,org_id TEXT NOT NULL REFERENCES organizations(id),name TEXT NOT NULL);"+
@@ -45,13 +46,14 @@ export function openDatabase(path){
  CREATE TABLE IF NOT EXISTS activity_attempts(id TEXT PRIMARY KEY,assignment_id TEXT NOT NULL REFERENCES assignments(id),page_id TEXT NOT NULL,block_id TEXT NOT NULL,response TEXT NOT NULL,correct INTEGER NOT NULL,at TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS reflections(assignment_id TEXT NOT NULL REFERENCES assignments(id),block_id TEXT NOT NULL,response TEXT NOT NULL,at TEXT NOT NULL,PRIMARY KEY(assignment_id,block_id));`);
  db.exec(workforceSchema);
- db.prepare("INSERT INTO meta VALUES('schema','3') ON CONFLICT(key) DO UPDATE SET value='3'").run();
+ db.exec(ruleSchema);
+ db.prepare("INSERT INTO meta VALUES('schema','4') ON CONFLICT(key) DO UPDATE SET value='4'").run();
  });return db;
 }
 export function audit(db,actor,entity,event,payload={}){
  db.prepare("INSERT INTO audit VALUES(?,?,?,?,?,?,?,?)").run(uid(),actor.org_id,actor.site_id,actor.id,entity,event,JSON.stringify(payload),now());
 }
-export function safeUser(u){return {id:u.id,org_id:u.org_id,site_id:u.site_id,name:u.name,username:u.username,role:u.role,job:u.job,kind:u.kind,supervisor_id:u.supervisor_id,can_assign:!!u.can_assign,can_evaluate:!!u.can_evaluate,can_approve:!!u.can_approve};}
+export function safeUser(u){return {id:u.id,org_id:u.org_id,site_id:u.site_id,name:u.name,username:u.username,role:u.role,job:u.job,department:u.department??"",kind:u.kind,supervisor_id:u.supervisor_id,can_assign:!!u.can_assign,can_evaluate:!!u.can_evaluate,can_approve:!!u.can_approve};}
 export function seed(db){
  if(db.prepare("SELECT value FROM meta WHERE key='seeded'").get())return;
  tx(db,()=>{
@@ -103,7 +105,7 @@ export function catalogList(db,actor,staff=false){
 }
 export function scope(actor){return [actor.org_id,actor.site_id];}
 export function visiblePeople(db,actor){
- return db.prepare("SELECT * FROM users WHERE org_id=? AND site_id=? AND role='learner' AND enabled=1 ORDER BY name").all(...scope(actor)).filter(p=>actor.role==="learner"?p.id===actor.id:actor.role==="supervisor"?p.supervisor_id===actor.id:true);
+ return db.prepare("SELECT u.*,COALESCE(d.department,'') department FROM users u LEFT JOIN worker_departments d ON u.id=d.worker_id WHERE u.org_id=? AND u.site_id=? AND u.role='learner' AND u.enabled=1 ORDER BY u.name").all(...scope(actor)).filter(p=>actor.role==="learner"?p.id===actor.id:actor.role==="supervisor"?p.supervisor_id===actor.id:true);
 }
 export function person(db,actor,id){
  const p=visiblePeople(db,actor).find(p=>p.id===id);if(!p)fail(404,"Learner not found in your scope.");return p;
@@ -111,8 +113,9 @@ export function person(db,actor,id){
 export function scopedAssignment(db,actor,id){
  const a=db.prepare("SELECT * FROM assignments WHERE id=? AND org_id=? AND site_id=?").get(id,...scope(actor));if(!a)fail(404,"Assignment not found.");person(db,actor,a.worker_id);return a;
 }
+export function siteRequirements(db,actor){return db.prepare("SELECT "+policySelect+" "+policyJoin+" WHERE r.org_id=? AND r.site_id=? ORDER BY r.name,r.id").all(...scope(actor));}
 export function requirement(db,actor,id){
- const r=db.prepare("SELECT * FROM requirements WHERE id=? AND org_id=? AND site_id=?").get(id,...scope(actor));if(!r)fail(404,"Requirement not found.");return r;
+ const r=db.prepare("SELECT "+policySelect+" "+policyJoin+" WHERE r.id=? AND r.org_id=? AND r.site_id=?").get(id,...scope(actor));if(!r)fail(404,"Requirement not found.");return r;
 }
 export function latest(db,table,id){
  if(!["assessments","evaluations"].includes(table))throw Error("Invalid history");
@@ -129,18 +132,28 @@ export function summarizeAssignment(db,a){
  return {id:a.id,worker_id:a.worker_id,requirement_id:a.requirement_id,cycle:a.cycle,courseTitle:snapshot.title,courseId:snapshot.id,courseVersion:a.course_version,assignedAt:a.assigned_at,dueDate:a.due_date,renewalDays:a.renewal_days,threshold:a.threshold,practical:!!a.practical,completedPages,totalPages:rich(snapshot)?snapshot.lessons.reduce((n,l)=>n+l.pages.length,0):snapshot.lessons.length,completedObjectives:practice,totalObjectives:snapshot.lessons.length,score:assessment?.score??null,criticalPassed:assessment?!!assessment.critical_passed:null,assessmentPassed:!!assessment?.passed,evaluationPassed:!!evaluation?.passed,status,overdue:!record&&a.due_date<today(),record:record?publicRecord(record):null};
 }
 export function publicRecord(r){return {id:r.id,assignmentId:r.assignment_id,personId:r.worker_id,courseId:r.course_id,courseVersion:r.course_version,issuedAt:r.issued_at,validUntil:r.valid_until,approvedBy:r.approved_by,revision:r.revision,revokedAt:r.revoked_at,status:recordValidity(r),evidenceType:"Fictional training record",authorization:false};}
-export function assign(db,actor,workerId,requirementId,self=false,renewEarly=false){
+export function assignmentDecision(db,p,r,renewEarly=false){
+ const previous=db.prepare("SELECT * FROM assignments WHERE worker_id=? AND requirement_id=? ORDER BY cycle DESC LIMIT 1").get(p.id,r.id);
+ const last=previous?db.prepare("SELECT * FROM training_records WHERE assignment_id=?").get(previous.id):null;
+ if(!previous)return {previous,last,create:true,reason:"New assignment"};
+ if(!last)return {previous,last,create:false,reason:"Existing open cycle"};
+ const validity=recordValidity(last);
+ if(validity==="Current"){
+  if(renewEarly&&r.required&&r.renewal_window>0&&last.valid_until<=datePlus(today(),r.renewal_window))return {previous,last,create:true,reason:"Refresher due soon"};
+  return {previous,last,create:false,reason:"Current record"};
+ }
+ return {previous,last,create:true,reason:validity==="Revoked"?"Revoked record — new cycle":"Expired record — renewal"};
+}
+export function assign(db,actor,workerId,requirementId,self=false,renewEarly=false,source="manual"){
  const p=person(db,actor,workerId),r=requirement(db,actor,requirementId);
  if(self?(actor.role!=="learner"||actor.id!==workerId||r.required):(!actor.can_assign||actor.role==="learner"))fail(403,"Assignment permission required.");
- if(r.job!=="All jobs"&&r.job.toLowerCase()!==p.job.toLowerCase())fail(400,"The requirement does not apply to this job.");
- const previous=db.prepare("SELECT * FROM assignments WHERE worker_id=? AND requirement_id=? ORDER BY cycle DESC LIMIT 1").get(p.id,r.id);
- if(previous){const last=db.prepare("SELECT * FROM training_records WHERE assignment_id=?").get(previous.id);
-  if(!last)return {created:false,id:previous.id};
-  if(recordValidity(last)==="Current"&&(!renewEarly||self||last.valid_until>datePlus(today(),30)))return {created:false,id:previous.id};
- }
- const id=uid(),cycle=(previous?.cycle??0)+1,c=publishedCourse(db,actor,r.course_id);
- db.prepare("INSERT INTO assignments VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").run(id,actor.org_id,actor.site_id,p.id,r.id,cycle,now(),datePlus(today(),r.due_days),r.renewal_days,r.threshold,r.practical,c.id,c.version,JSON.stringify(c),actor.id);
- audit(db,actor,id,"assigned",{workerId:p.id,requirementId:r.id,cycle,earlyRenewal:!!renewEarly});return {created:true,id};
+ if(!matches(r,p))fail(400,"The active requirement does not apply to this learner's job, department or relationship.");
+ const d=assignmentDecision(db,p,r,renewEarly&&!self);
+ if(!d.create)return {created:false,id:d.previous.id};
+ const id=uid(),cycle=(d.previous?.cycle??0)+1,c=publishedCourse(db,actor,r.course_id);
+ const due=datePlus(today(),r.due_days),dueDate=d.reason==="Refresher due soon"&&d.last.valid_until<due?d.last.valid_until:due;
+ db.prepare("INSERT INTO assignments VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").run(id,actor.org_id,actor.site_id,p.id,r.id,cycle,now(),dueDate,r.renewal_days,r.threshold,r.practical,c.id,c.version,JSON.stringify(c),actor.id);
+ audit(db,actor,id,"assigned",{workerId:p.id,requirementId:r.id,ruleRevision:r.revision,audience:{job:r.job,department:r.department,kind:r.worker_kind},cycle,earlyRenewal:d.reason==="Refresher due soon",source});return {created:true,id};
 }
 export function enqueueRecord(db,actor,record,kind){
  const id=uid(),at=now(),payload=recordEvent({...record,event_id:id},kind,at);
