@@ -32,3 +32,4 @@
 .station-help{margin-bottom:12px}.checkin-station{max-width:520px;margin:5vh auto;padding:16px;display:grid;gap:16px}.station-head h1{margin:14px 0 5px}.checkin-station .card{width:100%}.checkin-station button{min-height:46px}.checkin-station .readonly{margin:12px 0}
 
 .rule-summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#eef4fa;border:1px solid #c9d9e7;border-radius:10px;padding:12px}.rule-summary strong{color:#173e61}
+.community-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));gap:12px}.community-grid .card{margin:0}.community-detail audio,.community-detail video{width:100%;max-width:780px}.community-detail video{max-height:450px;background:#142336}.community-detail .prose{white-space:pre-wrap;overflow-wrap:anywhere}.community-detail .check{align-items:flex-start}
