@@ -30,3 +30,5 @@
 .file-link{display:inline-block;overflow-wrap:anywhere;margin:6px 0}.work-tabs+div h2{margin:0}
 @media(max-width:600px){.work-tabs button{flex:1 1 42%;min-width:0}.readiness-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.bulk-attendance button{width:100%}.activity-card button{width:100%}.attendance-table th,.attendance-table td{padding:6px}.attendance-table select{min-width:128px}.attendance-table input{width:85px}.filter-worker{max-width:100%}}
 .station-help{margin-bottom:12px}.checkin-station{max-width:520px;margin:5vh auto;padding:16px;display:grid;gap:16px}.station-head h1{margin:14px 0 5px}.checkin-station .card{width:100%}.checkin-station button{min-height:46px}.checkin-station .readonly{margin:12px 0}
+
+.rule-summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#eef4fa;border:1px solid #c9d9e7;border-radius:10px;padding:12px}.rule-summary strong{color:#173e61}
