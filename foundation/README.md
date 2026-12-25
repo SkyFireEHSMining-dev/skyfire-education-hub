@@ -1,6 +1,6 @@
-# SkyFire Education v0.8 — Operational Foundation (dev.2)
+# SkyFire Education v0.8 — Operational Foundation (dev.3)
 
-**Fictional local development only.** This is the second vertical workflow increment, not a release candidate or replacement for the v0.7 Learning Lab. It is intentionally separated from the static GitHub Pages demo. Do not enter real employee, confidential, or official training information, expose this server beyond loopback, or use its outputs to authorize any work.
+**Fictional local development only.** This is the third vertical workflow increment, not a release candidate or replacement for the v0.7 Learning Lab. It is intentionally separated from the static GitHub Pages demo. Do not enter real employee, confidential, or official training information, expose this server beyond loopback, or use its outputs to authorize any work.
 
 ## Run
 From a private checkout of this development branch with Node.js 24 LTS:
@@ -20,6 +20,14 @@ Open http://127.0.0.1:8081 on the same computer. No package installation or runt
 5. Sign in as **Supervisor**: only your fictional crew appears; individual formative answers are restricted. Sign in with the Granite or Other company administrator to confirm organizational and site scoping. Sign in again as Jordan to inspect the record and permitted summary export.
 
 The initial accounts on the login screen use a public, fixed fictional password. New fictitious learners can be created with a generated local password. These accounts are strictly for a loopback demonstration, not a real identity system.
+
+## Learning activity & readiness (dev.3)
+1. Sign in as Instructor or Admin → **Learning Activity → Sessions**. Schedule classroom instruction or a toolbox talk, choose the roster, open attendance. The sign-in station is at http://127.0.0.1:8081/?checkin=1 (use a separate signed-out local browser profile). Jordan can sign in, check in to an invited open session, then is signed out automatically. The instructor confirms actual full/partial/absent attendance and actual session minutes before finalizing. Administrators can correct finalized marks with an audit reason.
+2. **Field learning**: record a coaching/observation entry for a scoped learner, optionally associate an assignment and attach a fictional small file. Observation is not formal evaluation.
+3. **Credentials**: submit external credential evidence as learner or scoped staff, then review with delegated record approval permission. Review and revocation remain separate from regulated certification, requirement equivalency or authorization. Learner can export a limited credential summary; no notes or attachments in that export.
+4. **Readiness**: inspect required training status and next action per person. Start an early refresher cycle within the 30-day demo horizon without invalidating the earlier record.
+
+Only PDF/PNG/JPEG fictional attachments up to 1 MiB; download-only. Basic file signatures, hashes and authorization checks are not malware scanning or production security. Check-in station remains loopback-only, so a real mine iPad cannot connect remotely yet. See [research and release notes](../docs/V08_DEV3_RESEARCH_AND_RELEASE.md).
 
 ## Full course and native builder (dev.2)
 - **Administrator or Instructor → Courses**: open or duplicate Powered Haulage Safety. Select a page in the storyboard, insert a block, edit properties, drag to reorder or use the move buttons, preview any selected page, save a draft. Administrator publishes a validated draft. Instructors can author; administrators approve publication by default in this increment.
@@ -41,6 +49,6 @@ The initial accounts on the login screen use a public, fixed fictional password.
 ## Deliberate limits
 The original three-objective foundation exercise remains available and unchanged; the full migrated original course is seeded as a separate elective. Educational material, scenario accuracy, source currencies and mine-specific applicability have not been independently revalidated in this increment. The migrated exercise is not sufficient mine training. Existing public example content/answers and fixed local accounts are not suitable as protected production exam content. The builder is transparent, guided by native structured blocks rather than a freeform canvas; advanced media upload, interactive video timeline, alternative delivery, objective-level mastery analytics, and shared reusable resources remain later work.
 
-Role and site-specific demo access is enforced on the local server. This is not hardened production authentication or access control: no production identity provisioning/MFA, enterprise SSO, TLS, account recovery, formal retention, multi-site memberships, offline synchronization, production security review, license audit, or verified regulatory certification. There is no automatic external credential acceptance, renewal scheduler or email. Expiry derives from the fictional policy's date, and a new eligible cycle may be assigned manually. Multiple separate requirement rules can be configured; editing/retiring those rules, actual credential verification, provider adapters and protected uploads are later increments.
+Role and site-specific demo access is enforced on the local server. This is not hardened production authentication or access control: no production identity provisioning/MFA, enterprise SSO, TLS, account recovery, formal retention, multi-site memberships, offline synchronization, production security review, license audit, or verified regulatory certification. There is no automatic external credential acceptance, renewal scheduler or email. Expiry derives from the fictional policy's date, and a new eligible cycle may be assigned manually. Multiple separate requirement rules can be configured; editing/retiring those rules, formal credential equivalency verification, provider adapters and production-protected uploads are later increments.
 
 The architecture, API contracts and acceptance checks are specified under `docs/` in the parent repository. See the PR for actual test outcomes. Browser/mobile and accessibility review remain necessary, and security/compliance validation must precede any real pilot records.
