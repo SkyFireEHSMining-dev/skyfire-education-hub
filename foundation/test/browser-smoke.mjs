@@ -31,7 +31,7 @@ async function login(user,title){
  await click('form[data-form="login"] button[type="submit"]');await hasText(title);
 }
 async function logout(){await click('button[data-action="logout"]');await hasText("Sign in");}
-async function setValue(selector,value){assert.equal(await js("const e=document.querySelector(arguments[0]);if(!e)return false;e.value=arguments[1];e.dispatchEvent(new Event('change',{bubbles:true}));return true;",selector,value),true);}
+async function setValue(selector,value){await present(selector);assert.equal(await js("const e=document.querySelector(arguments[0]);if(!e)return false;e.value=arguments[1];e.dispatchEvent(new Event('change',{bubbles:true}));return true;",selector,value),true);}
 async function screenshot(name){mkdirSync("test/screenshots",{recursive:true});writeFileSync("test/screenshots/"+name+".png",Buffer.from(await command("/screenshot"),"base64"));}
 try{
  await waitFor(async()=>{if(driverError)throw driverError;return (await wd("/status"))?.ready;},"ChromeDriver startup");
@@ -219,4 +219,4 @@ try{
  assert.ok(metrics.scrollWidth<=metrics.viewport+2,"Horizontal page overflow: "+JSON.stringify(metrics));
  await logout();await login("supervisor","Crew overview");await click('button[data-action="nav"][data-id="records"]');await hasText("Training register");await screenshot("06-mobile-supervisor");await click('button[data-action="nav"][data-id="workforce"]');await click('button[data-action="w-tab"][data-id="readiness"]');await click('button[data-action="w-filter"][data-id="all"]');await screenshot("18-mobile-readiness");const readyMobile=await js("return {viewport:innerWidth,scrollWidth:document.documentElement.scrollWidth}");assert.ok(readyMobile.scrollWidth<=readyMobile.viewport+2,"Mobile readiness overflow: "+JSON.stringify(readyMobile));await logout();await login("jordan","Welcome, Jordan");await click('button[data-action="nav"][data-id="courses"]');await heading("Course Library");await screenshot("11-mobile-course-library");const mobile=await js("return {viewport:innerWidth,scrollWidth:document.documentElement.scrollWidth}");assert.ok(mobile.scrollWidth<=mobile.viewport+2,"Mobile catalog overflow");
  console.log("Browser smoke passed: original workflows, native course authoring, shared-device check-in, attendance, field coaching, external credential review, and mobile readiness/settings, scoped requirement preview and automatic profile-based assignment, continuous-learning draft/publish/practice/save, objective review, print, feedback and coaching.");
-}finally{if(session)try{await command("",undefined,"DELETE");}catch{}driver.kill();await app.close();}
+}catch(e){if(session){try{console.error("Browser failure page:",String(await js("return document.body.innerText")).slice(0,2000));await screenshot("failure");}catch{}}throw e;}finally{if(session)try{await command("",undefined,"DELETE");}catch{}driver.kill();await app.close();}
