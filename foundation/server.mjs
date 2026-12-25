@@ -1,19 +1,21 @@
+import {courseRoute,pageRoute,richEvidence} from "./course-routes.mjs";
+import {rich,redactCourse,gradeRichExam} from "./catalog.mjs";
 import {createServer} from "node:http";
 import {readFile} from "node:fs/promises";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {resolve} from "node:path";
 import {randomBytes} from "node:crypto";
-import {openDatabase,seed,uid,now,hashToken,passwordHash,verifyPassword,fail,text,integer,tx,audit,safeUser,scope,visiblePeople,person,requirement,scopedAssignment,latest,summarizeAssignment,publicRecord,assign,enqueueRecord,syncSimulation} from "./db.mjs";
+import {openDatabase,seed,seedCatalog,catalogList,publishedCourse,uid,now,hashToken,passwordHash,verifyPassword,fail,text,integer,tx,audit,safeUser,scope,visiblePeople,person,requirement,scopedAssignment,latest,summarizeAssignment,publicRecord,assign,enqueueRecord,syncSimulation} from "./db.mjs";
 import {course,publicCourse,scoreExam,today,datePlus,recordValidity} from "./training.mjs";
 const ROOT=fileURLToPath(new URL(".",import.meta.url));
 const assets={
- "/":["public/index.html","text/html; charset=utf-8"],"/app.js":["public/app.js","text/javascript; charset=utf-8"],"/styles.css":["public/styles.css","text/css; charset=utf-8"],"/crest.png":["../learning-lab/assets/skyfire-crest.png","image/png"],"/haul-truck.webp":["../learning-lab/assets/haul-truck.webp","image/webp"]
+ "/":["public/index.html","text/html; charset=utf-8"],"/app.js":["public/app.js","text/javascript; charset=utf-8"],"/styles.css":["public/styles.css","text/css; charset=utf-8"],"/studio.js":["public/studio.js","text/javascript; charset=utf-8"],"/haul-road.webp":["../learning-lab/assets/haul-road.webp","image/webp"],"/conveyor.webp":["../learning-lab/assets/conveyor.webp","image/webp"],"/visibility-demo.mp4":["../learning-lab/assets/visibility-demo.mp4","video/mp4"],"/visibility-demo.vtt":["../learning-lab/assets/visibility-demo.vtt","text/vtt"],"/crest.png":["../learning-lab/assets/skyfire-crest.png","image/png"],"/haul-truck.webp":["../learning-lab/assets/haul-truck.webp","image/webp"]
 };
-const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'","X-Frame-Options":"DENY"};
+const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'","X-Frame-Options":"DENY"};
 function json(res,status,value,extra={}){res.writeHead(status,{...headers,"Content-Type":"application/json; charset=utf-8",...extra});res.end(JSON.stringify(value));}
 async function body(req){
  if(!String(req.headers["content-type"]??"").startsWith("application/json"))fail(415,"JSON request expected.");
- let bytes=0;const chunks=[];for await(const chunk of req){bytes+=chunk.length;if(bytes>32768)fail(413,"Request too large.");chunks.push(chunk);}
+ let bytes=0;const chunks=[];for await(const chunk of req){bytes+=chunk.length;if(bytes>524288)fail(413,"Request too large.");chunks.push(chunk);}
  try{const parsed=JSON.parse(Buffer.concat(chunks).toString("utf8"));if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw Error();return parsed;}catch{fail(400,"Invalid JSON request.");}
 }
 const cookie=req=>String(req.headers.cookie??"").split(";").map(v=>v.trim()).find(v=>v.startsWith("sfedu="))?.slice(6);
@@ -32,12 +34,13 @@ function readScope(db,actor){
 }
 function state(db,actor){
  const view=readScope(db,actor);
- return {me:safeUser(actor),csrf:actor.csrf,site:db.prepare("SELECT name FROM sites WHERE id=? AND org_id=?").get(actor.site_id,actor.org_id).name,org:db.prepare("SELECT name FROM organizations WHERE id=?").get(actor.org_id).name,...view,course:publicCourse(),requirements:actor.role==="learner"?[]:db.prepare("SELECT * FROM requirements WHERE org_id=? AND site_id=? ORDER BY name").all(...scope(actor)),staff:actor.role==="admin"?db.prepare("SELECT * FROM users WHERE org_id=? AND site_id=? AND role<>'learner'").all(...scope(actor)).map(safeUser):[]};
+ return {me:safeUser(actor),csrf:actor.csrf,site:db.prepare("SELECT name FROM sites WHERE id=? AND org_id=?").get(actor.site_id,actor.org_id).name,org:db.prepare("SELECT name FROM organizations WHERE id=?").get(actor.org_id).name,...view,course:publicCourse(),catalog:catalogList(db,actor,false),requirements:actor.role==="learner"?[]:db.prepare("SELECT * FROM requirements WHERE org_id=? AND site_id=? ORDER BY name").all(...scope(actor)),staff:actor.role==="admin"?db.prepare("SELECT * FROM users WHERE org_id=? AND site_id=? AND role<>'learner'").all(...scope(actor)).map(safeUser):[]};
 }
 function detail(db,actor,a){
- const snapshot=JSON.parse(a.snapshot),view={assignment:summarizeAssignment(db,a),course:publicCourse(snapshot)};
+ const snapshot=JSON.parse(a.snapshot),attemptCount=db.prepare("SELECT COUNT(*) n FROM assessments WHERE assignment_id=?").get(a.id).n,view={assignment:summarizeAssignment(db,a),course:rich(snapshot)?redactCourse(snapshot,attemptCount):publicCourse(snapshot)};
+ if(rich(snapshot)&&(actor.role==="learner"||staffReview(actor)))Object.assign(view,richEvidence(db,a,snapshot,staffReview(actor)));
  if(actor.role==="learner"||staffReview(actor)){
-   view.practice=db.prepare("SELECT * FROM practice_attempts WHERE assignment_id=? ORDER BY rowid").all(a.id).map(p=>{const l=snapshot.lessons.find(x=>x.id===p.objective_id);return {id:p.id,objectiveId:p.objective_id,title:l.title,choice:l.practice.options[p.choice],correct:!!p.correct,at:p.at};});
+   view.practice=rich(snapshot)?[]:db.prepare("SELECT * FROM practice_attempts WHERE assignment_id=? ORDER BY rowid").all(a.id).map(p=>{const l=snapshot.lessons.find(x=>x.id===p.objective_id);return {id:p.id,objectiveId:p.objective_id,title:l.title,choice:l.practice.options[p.choice],correct:!!p.correct,at:p.at};});
    view.assessments=db.prepare("SELECT * FROM assessments WHERE assignment_id=? ORDER BY rowid").all(a.id).map(x=>({id:x.id,score:x.score,passed:!!x.passed,criticalPassed:!!x.critical_passed,items:JSON.parse(x.answers),at:x.at}));
  }
  if(actor.role!=="learner")view.evaluations=db.prepare("SELECT e.*,u.name evaluator FROM evaluations e JOIN users u ON u.id=e.evaluator_id WHERE assignment_id=? ORDER BY e.rowid").all(a.id).map(x=>({id:x.id,evaluator:x.evaluator,criteria:JSON.parse(x.criteria),passed:!!x.passed,note:x.note,at:x.at}));
@@ -48,7 +51,7 @@ function responseRecord(db,actor,a){
  const record=db.prepare("SELECT * FROM training_records WHERE assignment_id=?").get(a.id);if(!record)fail(404,"No issued record for this assignment.");return {record:publicRecord(record),person:person(db,actor,a.worker_id).name,courseTitle:JSON.parse(a.snapshot).title,issuer:db.prepare("SELECT name FROM users WHERE id=?").get(record.approved_by).name,scope:"Fictional demonstration; not MSHA/OSHA certification or authorization."};
 }
 export function createApp({dbPath=":memory:",db:provided}={}){
- const db=provided??openDatabase(dbPath);seed(db);
+ const db=provided??openDatabase(dbPath);seed(db);seedCatalog(db);
  let attempts=new Map();
  const server=createServer(async(req,res)=>{
   try{
@@ -56,7 +59,15 @@ export function createApp({dbPath=":memory:",db:provided}={}){
    // Deliberately local-only. Reject names other than the bound loopback address.
    if(!/^127\.0\.0\.1:\d+$/.test(host??"")||host!=="127.0.0.1:"+server.address().port)fail(403,"Use the local loopback address shown at startup.");
    const url=new URL(req.url,"http://"+host),path=url.pathname,method=req.method;
-   if(method==="GET"&&assets[path]){const [file,type]=assets[path];const content=await readFile(resolve(ROOT,file));res.writeHead(200,{...headers,"Content-Type":type});return res.end(content);}
+   if(method==="GET"&&assets[path]){const [file,type]=assets[path],content=await readFile(resolve(ROOT,file));
+    const h={...headers,"Content-Type":type,"Content-Length":content.length,...(type==="video/mp4"?{"Accept-Ranges":"bytes"}:{})};
+    if(type==="video/mp4"&&req.headers.range){const m=String(req.headers.range).match(/^bytes=(\d*)-(\d*)$/);
+     if(!m||(!m[1]&&!m[2])){res.writeHead(416,{...headers,"Content-Range":"bytes */"+content.length});return res.end();}
+     const start=m[1]?Number(m[1]):Math.max(0,content.length-Number(m[2])),end=m[1]&&m[2]?Math.min(content.length-1,Number(m[2])):content.length-1;
+     if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||start>end||start>=content.length){res.writeHead(416,{...headers,"Content-Range":"bytes */"+content.length});return res.end();}
+     res.writeHead(206,{...h,"Content-Range":"bytes "+start+"-"+end+"/"+content.length,"Content-Length":end-start+1});return res.end(content.subarray(start,end+1));
+    }
+    res.writeHead(200,h);return res.end(content);}
    if(!path.startsWith("/api/"))fail(404,"Not found.");
    if(!["GET","POST"].includes(method))fail(405,"Method not allowed.");
    if(method==="POST"&&req.headers.origin!=="http://"+host)fail(403,"Same-origin requests only.");
@@ -78,6 +89,10 @@ export function createApp({dbPath=":memory:",db:provided}={}){
    if(path==="/api/logout"&&method==="POST"){
     db.prepare("DELETE FROM sessions WHERE token_hash=?").run(hashToken(cookie(req)));return json(res,200,{ok:true},{"Set-Cookie":"sfedu=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"});
    }
+   if(path==="/api/courses"||path.startsWith("/api/course/")||path==="/api/electives"||path==="/api/electives/enroll"){
+    const result=courseRoute(db,actor,path,method,method==="POST"?await body(req):null);
+    if(result)return json(res,result.status,result.data);
+   }
    if(path==="/api/people"&&method==="POST"){
     requireRole(actor,["admin"]);const input=await body(req),name=text(input.name,"Fictional learner name"),job=text(input.job,"Job",100),username=text(input.username,"Username",80).toLowerCase(),kind=input.kind;
     if(!/^demo-[a-z0-9-]{2,40}$/.test(username))fail(400,"Use a unique username beginning demo-.");
@@ -98,8 +113,8 @@ export function createApp({dbPath=":memory:",db:provided}={}){
    if(path==="/api/requirements"&&method==="POST"){
     requireRole(actor,["admin"]);const input=await body(req),name=text(input.name,"Requirement name"),job=text(input.job,"Job",100);
     if(typeof input.required!=="boolean"||typeof input.practical!=="boolean")fail(400,"Specify whether required and whether practical evaluation is required.");
-    const due=integer(input.dueDays,"Due days",0,730),renew=integer(input.renewalDays,"Renewal days",1,3650),threshold=integer(input.threshold,"Assessment threshold",50,100),id=uid();
-    tx(db,()=>{db.prepare("INSERT INTO requirements VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").run(id,...scope(actor),name,job,course.id,+input.required,due,renew,threshold,+input.practical,actor.id,now());audit(db,actor,id,"requirement_created",{job,required:input.required,due,renew,threshold,practical:input.practical});});
+    const due=integer(input.dueDays,"Due days",0,730),renew=integer(input.renewalDays,"Renewal days",1,3650),threshold=integer(input.threshold,"Assessment threshold",50,100),id=uid(),selectedCourse=publishedCourse(db,actor,input.courseId??course.id);
+    tx(db,()=>{db.prepare("INSERT INTO requirements VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").run(id,...scope(actor),name,job,selectedCourse.id,+input.required,due,renew,threshold,+input.practical,actor.id,now());audit(db,actor,id,"requirement_created",{job,required:input.required,due,renew,threshold,practical:input.practical});});
     return json(res,201,{id});
    }
    if(path==="/api/assign"&&method==="POST"){
@@ -112,14 +127,16 @@ export function createApp({dbPath=":memory:",db:provided}={}){
     const results=tx(db,()=>candidates.map(p=>assign(db,actor,p.id,r.id)));
     return json(res,200,{eligible:candidates.length,created:results.filter(x=>x.created).length,unchanged:results.filter(x=>!x.created).length});
    }
-   const m=path.match(/^\/api\/assignment\/([a-zA-Z0-9-]+)(?:\/(practice|assessment|evaluation|approve|revoke|record))?$/);
+   const m=path.match(/^\/api\/assignment\/([a-zA-Z0-9-]+)(?:\/(practice|activity|reflection|complete-page|assessment|evaluation|approve|revoke|record))?$/);
    if(m){
     const a=scopedAssignment(db,actor,m[1]),snapshot=JSON.parse(a.snapshot),action=m[2];
     if(method==="GET"&&!action)return json(res,200,detail(db,actor,a));
     if(method==="GET"&&action==="record")return json(res,200,responseRecord(db,actor,a));
     if(method!=="POST"||!action)fail(405,"Method not allowed.");
     const input=await body(req);
+    if(["activity","reflection","complete-page"].includes(action))return json(res,200,pageRoute(db,actor,a,snapshot,action,input));
     if(action==="practice"){
+     if(rich(snapshot))fail(400,"Use page activities for this learning format.");
      requireRole(actor,["learner"]);unfinished(db,a);if(latest(db,"assessments",a.id)?.passed)fail(409,"Assessment already passed. Review existing evidence.");
      const l=snapshot.lessons.find(x=>x.id===input.objectiveId);if(!l)fail(400,"Unknown objective.");
      const choice=integer(input.choice,"Answer",0,l.practice.options.length-1),correct=choice===l.practice.correct;
@@ -131,7 +148,7 @@ export function createApp({dbPath=":memory:",db:provided}={}){
      const s=summarizeAssignment(db,a);
      if(s.completedObjectives.length!==snapshot.lessons.length)fail(409,"Complete practice for each objective before assessment.");
      if(s.assessmentPassed)fail(409,"The independent assessment has already passed.");
-     let result;try{result=scoreExam(snapshot,input.answers,a.threshold);}catch(e){fail(400,e.message);}
+     let result;try{result=rich(snapshot)?gradeRichExam(snapshot,input.formId,input.answers,db.prepare("SELECT COUNT(*) n FROM assessments WHERE assignment_id=?").get(a.id).n,a.threshold):scoreExam(snapshot,input.answers,a.threshold);}catch(e){fail(400,e.message);}
      tx(db,()=>{db.prepare("INSERT INTO assessments VALUES(?,?,?,?,?,?,?)").run(uid(),a.id,result.percent,+result.criticalPassed,+result.passed,JSON.stringify(result.items),now());audit(db,actor,a.id,"assessment_submitted",{score:result.percent,criticalPassed:result.criticalPassed,passed:result.passed});});
      return json(res,200,result);
     }
