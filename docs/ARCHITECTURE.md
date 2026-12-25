@@ -47,6 +47,9 @@ Before any real records are collected or used to make training decisions:
 - Perform threat modeling, third-party dependency reviews, accessibility testing, backups/recovery exercises, load testing and independent security review.
 - Conduct actual operator acceptance and compliance testing. Maintain approved backup recordkeeping until full adoption is authorized.
 
-## Current known gaps
+## v0.7 known gaps (historical baseline)
 
-No shared database; no real login or permissions; no encryption key management; no certification authority; no validated content approval; no scenario scoring beyond simple choices; no multimedia upload/encoding; no actual Part 48 compliance engine; no 5000-23; no offline sync; no production service monitoring.
+The browser-local v0.7 demo has no shared database; no real login or permissions; no encryption key management; no certification authority; no validated content approval; no scenario scoring beyond simple choices; no multimedia upload/encoding; no actual Part 48 compliance engine; no 5000-23; no offline sync; no production service monitoring.
+
+
+The separate v0.8 local foundation adds an initial SQLite model and synthetic server-checked accounts. It is not a production access-control or certification system. See the current development PR for test status.
