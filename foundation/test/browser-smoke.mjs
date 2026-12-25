@@ -189,12 +189,34 @@ try{
  await click('button[data-action="c-save"]');await hasText("Remove from saved");
  await screenshot("22-learning-hub-practice");
  await click('button[data-action="c-back"]');await click('button[data-action="c-filter"][data-id="saved"]');await hasText("Fictional learning practice");
+ // Objective evidence, optional rehearsal, print and contextual feedback.
+ await click('button[data-action="nav"][data-id="pathway"]');await heading("Learning pathway");
+ await js("const c=[...document.querySelectorAll('.card')].find(x=>x.querySelector('h2')?.textContent.includes('foundation exercise'));if(!c)throw Error('Foundation exercise missing');c.querySelector('[data-action=open]').click();");
+ await present('.objective-panel');await click('.objective-panel > summary');
+ await click('button[data-action="d-review"][data-id="visibility"]');await hasText("Practice review");
+ await click('form[data-form="d-review"] input[value="1"]');await click('form[data-form="d-review"] button[type="submit"]');await hasText("Next suggested review:");
+ await screenshot("23-objective-review");await click('button[data-action="d-review-close"]');
+ await click('button[data-action="d-print"]');await hasText("Fictional instructional handout");await screenshot("24-printable-lesson");
+ await click('button[data-action="d-print-back"]');await click('button[data-action="d-feedback-lesson"]');
+ await setValue('form[data-form="d-feedback"] textarea[name="message"]',"Fictional feedback about this learning exercise.");
+ await click('form[data-form="d-feedback"] button[type="submit"]');await hasText("Feedback submitted");
+ await click('button[data-action="d-feedback-return"]');await present('.objective-panel');
  await logout();await login("admin","Training overview");
+ await click('button[data-action="nav"][data-id="people"]');await click('button[data-action="d-insights"]');await heading("Instruction insights");await hasText("Question analysis");await screenshot("25-instruction-insights");
+ await click('button[data-action="nav"][data-id="workforce"]');await click('button[data-action="w-tab"][data-id="coaching"]');
+ await click('details:has(form[data-form="d-coach-new"]) > summary');
+ await setValue('form[data-form="d-coach-new"] select[name="workerId"]',"jordan");
+ await setValue('form[data-form="d-coach-new"] select[name="mentorId"]',"avery");
+ await setValue('form[data-form="d-coach-new"] textarea[name="goal"]',"Fictional mentor follow-up.");
+ await click('form[data-form="d-coach-new"] button[type="submit"]');await hasText("Coaching plan created");await screenshot("26-coaching-plan");
+ await click('button[data-action="w-tab"][data-id="feedback"]');await hasText("Fictional feedback about this learning exercise.");
+ await setValue('form[data-form="d-feedback-reply"] textarea[name="reply"]',"Fictional instructor response.");
+ await click('form[data-form="d-feedback-reply"] button[type="submit"]');await hasText("Feedback resolved");await screenshot("27-feedback-resolved");
  await command("/window/rect",{width:420,height:850});
  await click('button[data-action="nav"][data-id="settings"]');await hasText("Advanced configuration is intended for a larger screen.");
  await screenshot("05-mobile-settings");
  const metrics=await js("return {viewport:innerWidth,scrollWidth:document.documentElement.scrollWidth,overflow:Array.from(document.querySelectorAll('#app *')).filter(e=>e.getBoundingClientRect().right>innerWidth+2&&!e.closest('.nav,.table-wrap')).slice(0,8).map(e=>({tag:e.tagName,cls:e.className,right:e.getBoundingClientRect().right}))}");
  assert.ok(metrics.scrollWidth<=metrics.viewport+2,"Horizontal page overflow: "+JSON.stringify(metrics));
  await logout();await login("supervisor","Crew overview");await click('button[data-action="nav"][data-id="records"]');await hasText("Training register");await screenshot("06-mobile-supervisor");await click('button[data-action="nav"][data-id="workforce"]');await click('button[data-action="w-tab"][data-id="readiness"]');await click('button[data-action="w-filter"][data-id="all"]');await screenshot("18-mobile-readiness");const readyMobile=await js("return {viewport:innerWidth,scrollWidth:document.documentElement.scrollWidth}");assert.ok(readyMobile.scrollWidth<=readyMobile.viewport+2,"Mobile readiness overflow: "+JSON.stringify(readyMobile));await logout();await login("jordan","Welcome, Jordan");await click('button[data-action="nav"][data-id="courses"]');await heading("Course Library");await screenshot("11-mobile-course-library");const mobile=await js("return {viewport:innerWidth,scrollWidth:document.documentElement.scrollWidth}");assert.ok(mobile.scrollWidth<=mobile.viewport+2,"Mobile catalog overflow");
- console.log("Browser smoke passed: original workflows, native course authoring, shared-device check-in, attendance, field coaching, external credential review, and mobile readiness/settings, scoped requirement preview and automatic profile-based assignment, and continuous-learning draft/publish/practice/save.");
+ console.log("Browser smoke passed: original workflows, native course authoring, shared-device check-in, attendance, field coaching, external credential review, and mobile readiness/settings, scoped requirement preview and automatic profile-based assignment, continuous-learning draft/publish/practice/save, objective review, print, feedback and coaching.");
 }finally{if(session)try{await command("",undefined,"DELETE");}catch{}driver.kill();await app.close();}
