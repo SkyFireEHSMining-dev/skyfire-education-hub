@@ -7,7 +7,7 @@ const btn=(label,action,id="",cls="secondary")=>'<button type="button" class="'+
 const pill=x=>'<span class="pill '+(["Current","Current (demo record only)","Passed"].includes(x)?"good":["Revoked","Expired","Overdue","Stale — update pending"].includes(x)?"bad":["Approval pending","Practical evaluation","Assessment ready"].includes(x)?"warn":"")+'">'+E(x)+'</span>';
 const empty=t=>'<div class="empty">'+E(t)+'</div>';
 const personName=id=>S.people.find(p=>p.id===id)?.name??id;
-const brand=()=>'<div class="brand"><img src="/crest.png" alt="SkyFire Safety phoenix crest"><span>SkyFire Education<small>Operational Foundation · v0.8 dev.2</small></span></div>';
+const brand=()=>'<div class="brand"><img src="/crest.png" alt="SkyFire Safety phoenix crest"><span>SkyFire Education<small>Operational Foundation · v0.8 dev.3</small></span></div>';
 function toast(message,bad=false){clearTimeout(noticeTimer);status.textContent=message;status.className="status visible"+(bad?" error":"");noticeTimer=setTimeout(()=>status.className="status",5500);}
 async function api(path,body){
  const opts={headers:{Accept:"application/json"}};
@@ -24,13 +24,14 @@ function login(){
  root.innerHTML='<main id="main" class="login">'+brand()+'<div class="notice">Local development only. Use fictional accounts and fictional training data. Do not expose this server or enter actual company or employee information.</div><div class="card"><div class="pagehead"><h1>Sign in</h1><p class="muted">Choose a fictional account to test the training lifecycle. Each account has its own server-checked access.</p></div><form data-form="login" class="stack"><label>Username<input name="username" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><button type="submit">Sign in</button></form><div class="divider"><h3>Fictional test accounts</h3><div class="quick">'+[["Training administrator","admin"],["Learner · Jordan","jordan"],["Instructor","instructor"],["Crew supervisor","supervisor"],["Learner · Avery","avery"],["Other company administrator","other"],["Granite site administrator","granite"]].map(([label,id])=>btn(label,"fill-login",id)).join("")+'</div></div></div></main>';
 }
 function nav(){
- const items=S.me.role==="learner"?[["home","Personal Learning","◉"],["courses","Course Library","▥"],["records","My Training Records","▤"]]:[["home","Overview","◉"],["people","People & Training","♟"],["records","Training Records","▤"],...(["admin","instructor"].includes(S.me.role)?[["courses","Courses","▥"]]:[]),...(S.me.role==="admin"?[["settings","Settings","⚙"],["integration","Integration Lab","⇄"]]:[])];
+ const items=S.me.role==="learner"?[["home","Personal Learning","◉"],["courses","Course Library","▥"],["workforce","My Learning Evidence","◫"],["records","My Training Records","▤"]]:[["home","Overview","◉"],["people","People & Training","♟"],["workforce","Learning Activity","◫"],["records","Training Records","▤"],...(["admin","instructor"].includes(S.me.role)?[["courses","Courses","▥"]]:[]),...(S.me.role==="admin"?[["settings","Settings","⚙"],["integration","Integration Lab","⇄"]]:[])];
  return '<aside class="sidebar">'+brand()+'<button class="secondary collapse" data-action="collapse" type="button" aria-label="'+(collapsed?"Expand":"Collapse")+' navigation">'+(collapsed?"›":"‹ Collapse navigation")+'</button><nav class="nav" aria-label="Workspace">'+items.map(([id,label,sym])=>'<button type="button" title="'+E(label)+'" class="'+(view===id||(view==="detail"&&returnView===id)?"active":"")+'" data-action="nav" data-id="'+id+'" '+(view===id?'aria-current="page"':"")+'><span class="sym" aria-hidden="true">'+sym+'</span><span class="label">'+label+'</span></button>').join("")+'</nav><div class="sidefoot small">Continuous learning. Safer work.<br>Fictional local environment only.</div></aside>';
 }
 function render(){
+ if(typeof stationMode!=="undefined"&&stationMode)return stationPage();
  if(!S)return login();
  let content;
- if(view==="detail"&&detail)content=detailPage();else if(view==="record"&&record)content=recordPage();else if(view==="courses")content=catalogPage();else if(view==="studio")content='<div class="notice mobile-note">Course authoring is for a computer or tablet. Use a larger screen.</div><div class="desktop-config">'+courseStudioPage()+"</div>";else if(view==="people")content=peoplePage();else if(view==="records")content=recordsPage();else if(view==="settings")content=settingsPage();else if(view==="integration"&&integration)content=integrationPage();else content=home();
+ if(view==="detail"&&detail)content=detailPage();else if(view==="record"&&record)content=recordPage();else if(view==="workforce")content=workforcePage();else if(view==="courses")content=catalogPage();else if(view==="studio")content='<div class="notice mobile-note">Course authoring is for a computer or tablet. Use a larger screen.</div><div class="desktop-config">'+courseStudioPage()+"</div>";else if(view==="people")content=peoplePage();else if(view==="records")content=recordsPage();else if(view==="settings")content=settingsPage();else if(view==="integration"&&integration)content=integrationPage();else content=home();
  root.innerHTML='<div class="shell '+(collapsed?"collapsed":"")+'">'+nav()+'<div class="content"><header class="topbar"><div><strong>'+E(S.site)+' · Training Hub</strong><small class="muted">'+E(S.org)+'</small></div><div class="row"><div class="right"><strong>'+E(S.me.name)+'</strong><small class="muted">'+E(roleNames[S.me.role])+'</small></div>'+btn("Sign out","logout")+'</div></header><main id="main" class="main"><div class="notice no-print">Fictional development environment · No real records or work authorization.</div>'+content+'</main></div></div>';
 }
 function head(title,sub=""){return '<div class="pagehead"><h1>'+E(title)+'</h1>'+(sub?'<p class="muted">'+E(sub)+'</p>':"")+'</div>';}
@@ -41,7 +42,7 @@ function table(rows,includePerson=true){
 function home(){
  const rows=S.assignments,issued=rows.filter(a=>a.record?.status==="Current").length,needs=rows.filter(a=>a.status==="Practical evaluation"||a.status==="Approval pending").length,active=rows.filter(a=>!a.record).length;
  if(S.me.role==="learner"){const next=rows.find(a=>!a.record);return head("Welcome, "+S.me.name.split(" ")[0]+".","Your training and development.")+'<div class="card hero"><div class="stack"><span class="eyebrow">Assigned training</span><h2>'+E(next?.courseTitle??"Find your next training")+'</h2><p>'+E(next?"Resume your current training without losing progress.":"Explore optional learning or wait for an assignment.")+'</p><div class="small">'+E(next?next.completedObjectives.length+"/"+next.totalObjectives+" lessons complete":"")+'</div>'+(active?btn("Continue training","open",rows.find(a=>!a.record).id,""):btn("Explore library","nav","courses",""))+'</div><img src="/haul-truck.webp" alt="Illustrative haul truck on a mine road"></div><div class="card"><h2>Assigned Learning</h2>'+table(rows,false)+'</div>';}
- return head(S.me.role==="supervisor"?"Crew overview":"Training overview","Assignments, outstanding evidence and training records for your authorized site or crew.")+'<div class="stats">'+[["Learners",S.people.length],["Current demo records",issued],["Awaiting review",needs]].map(([label,value])=>'<div class="card"><span class="small">'+label+'</span><span class="metric">'+value+'</span></div>').join("")+'</div><div class="card"><div class="row between"><h2>Needs attention</h2>'+btn("People & Training","nav","people")+'</div>'+table(rows.filter(a=>!a.record))+'</div>';
+ return head(S.me.role==="supervisor"?"Crew overview":"Training overview","Assignments, outstanding evidence and training records for your authorized site or crew.")+'<div class="stats">'+[["Learners",S.people.length],["Current demo records",issued],["Awaiting review",needs]].map(([label,value])=>'<div class="card"><span class="small">'+label+'</span><span class="metric">'+value+'</span></div>').join("")+'</div><div class="card"><div class="row between"><h2>Needs attention</h2>'+btn("Workforce readiness","w-ready","","secondary")+btn("People & Training","nav","people")+'</div>'+table(rows.filter(a=>!a.record))+'</div>';
 }
 function assignForm(){
  if(!S.me.can_assign||!S.people.length||!S.requirements.length)return "";
@@ -93,8 +94,9 @@ function integrationPage(){return head("Integration Lab","Simulate exchanging mi
 function formValues(form){return Object.fromEntries(new FormData(form));}
 async function submit(form){
  const type=form.dataset.form,v=formValues(form);
+ if(await workforceSubmit(form))return;
  if(await richSubmit(form))return;
- if(type==="login"){S=await api("login",v);view="home";render();return;}
+ if(type==="login"){S=await api("login",v);if(stationMode&&S.me.role==="learner")W=await api("workforce");view="home";render();return;}
  if(type==="assign"){const r=await api("assign",v);await refresh();render();toast(r.created?"Training assigned":"Existing cycle retained");return;}
  if(type==="new-person"){onboarding=await api("people",v);await refresh();render();toast("Fictional account created");return;}
  if(type==="requirement"){await api("requirements",{...v,dueDays:+v.dueDays,renewalDays:+v.renewalDays,threshold:+v.threshold,required:v.required==="on",practical:v.practical==="on"});await refresh();render();toast("Requirement created");return;}
@@ -107,13 +109,15 @@ async function submit(form){
  if(type==="revoke"){if(!window.confirm("Revoke this fictional record? Its history will be retained."))return;await api(prefix+"revoke",v);await reloadDetail();toast("Record revoked");}
 }
 async function act(action,id){
+ if(action==="w-ready"){if(!discardOkay())return;await refresh();await openWorkforce();view="workforce";wTab="readiness";render();return;}
+ if(await workforceAction(action,id))return;
  if(await studioAction(action,id))return;
  if(action==="fill-login"){const f=root.querySelector('form[data-form="login"]');f.elements.username.value=id;f.elements.password.value="SkyFireDemo-Only!";f.elements.username.focus();return;}
  if(action==="collapse"){collapsed=!collapsed;render();return;}
- if(action==="logout"){if(!discardOkay())return;dirty=false;editCourse=null;studio=null;await api("logout",{});S=null;detail=null;record=null;integration=null;onboarding=null;feedback=null;view="home";render();return;}
- if(action==="nav"){if(!discardOkay())return;dirty=false;editCourse=null;studio=null;view=id;detail=null;record=null;feedback=null;onboarding=null;if(view==="integration")integration=await api("integration");else if(view==="courses"){courseList=await api("courses");electives=S.me.role==="learner"?await api("electives"):[];}else await refresh();render();return;}
+ if(action==="logout"){if(!discardOkay())return;dirty=false;editCourse=null;studio=null;await api("logout",{});S=null;W=null;detail=null;record=null;integration=null;onboarding=null;feedback=null;view="home";render();return;}
+ if(action==="nav"){if(!discardOkay())return;dirty=false;editCourse=null;studio=null;view=id;detail=null;record=null;feedback=null;onboarding=null;if(view==="workforce"){await refresh();await openWorkforce();}else if(view==="integration")integration=await api("integration");else if(view==="courses"){courseList=await api("courses");electives=S.me.role==="learner"?await api("electives"):[];}else await refresh();render();return;}
  if(action==="open"){await openAssignment(id);return;}
- if(action==="back"){view=returnView;detail=null;feedback=null;await refresh();render();return;}
+ if(action==="back"){view=returnView;detail=null;feedback=null;await refresh();if(view==="workforce")W=await api("workforce");render();return;}
  if(action==="objective"){selectedObjective=id;feedback=null;render();return;}
  if(action==="next"){const ids=detail.course.lessons.map(l=>l.id),n=ids.indexOf(selectedObjective);selectedObjective=ids[n+1]??(detail.assignment.completedObjectives.length===detail.assignment.totalObjectives?"assessment":null);feedback=null;render();return;}
  if(action==="record-back"){view=recordReturn;record=null;render();return;}
