@@ -1,3 +1,5 @@
+import {ruleRoute,createRule,setDepartment,autoAssignNew} from "./rules.mjs";
+import {matches} from "./rule-policy.mjs";
 import {workforceRoute,evidenceDownload,personalPortfolio} from "./workforce.mjs";
 import {courseRoute,pageRoute,richEvidence} from "./course-routes.mjs";
 import {rich,redactCourse,gradeRichExam} from "./catalog.mjs";
@@ -6,11 +8,11 @@ import {readFile} from "node:fs/promises";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {resolve} from "node:path";
 import {randomBytes} from "node:crypto";
-import {openDatabase,seed,seedCatalog,catalogList,publishedCourse,uid,now,hashToken,passwordHash,verifyPassword,fail,text,integer,tx,audit,safeUser,scope,visiblePeople,person,requirement,scopedAssignment,latest,summarizeAssignment,publicRecord,assign,enqueueRecord,syncSimulation} from "./db.mjs";
+import {openDatabase,seed,seedCatalog,catalogList,publishedCourse,uid,now,hashToken,passwordHash,verifyPassword,fail,text,integer,tx,audit,safeUser,scope,visiblePeople,person,requirement,siteRequirements,scopedAssignment,latest,summarizeAssignment,publicRecord,assign,enqueueRecord,syncSimulation} from "./db.mjs";
 import {course,publicCourse,scoreExam,today,datePlus,recordValidity} from "./training.mjs";
 const ROOT=fileURLToPath(new URL(".",import.meta.url));
 const assets={
- "/":["public/index.html","text/html; charset=utf-8"],"/app.js":["public/app.js","text/javascript; charset=utf-8"],"/styles.css":["public/styles.css","text/css; charset=utf-8"],"/studio.js":["public/studio.js","text/javascript; charset=utf-8"],"/workforce.js":["public/workforce.js","text/javascript; charset=utf-8"],"/haul-road.webp":["../learning-lab/assets/haul-road.webp","image/webp"],"/conveyor.webp":["../learning-lab/assets/conveyor.webp","image/webp"],"/visibility-demo.mp4":["../learning-lab/assets/visibility-demo.mp4","video/mp4"],"/visibility-demo.vtt":["../learning-lab/assets/visibility-demo.vtt","text/vtt"],"/crest.png":["../learning-lab/assets/skyfire-crest.png","image/png"],"/haul-truck.webp":["../learning-lab/assets/haul-truck.webp","image/webp"]
+ "/":["public/index.html","text/html; charset=utf-8"],"/app.js":["public/app.js","text/javascript; charset=utf-8"],"/styles.css":["public/styles.css","text/css; charset=utf-8"],"/studio.js":["public/studio.js","text/javascript; charset=utf-8"],"/workforce.js":["public/workforce.js","text/javascript; charset=utf-8"],"/rules.js":["public/rules.js","text/javascript; charset=utf-8"],"/haul-road.webp":["../learning-lab/assets/haul-road.webp","image/webp"],"/conveyor.webp":["../learning-lab/assets/conveyor.webp","image/webp"],"/visibility-demo.mp4":["../learning-lab/assets/visibility-demo.mp4","video/mp4"],"/visibility-demo.vtt":["../learning-lab/assets/visibility-demo.vtt","text/vtt"],"/crest.png":["../learning-lab/assets/skyfire-crest.png","image/png"],"/haul-truck.webp":["../learning-lab/assets/haul-truck.webp","image/webp"]
 };
 const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'","X-Frame-Options":"DENY"};
 function json(res,status,value,extra={}){res.writeHead(status,{...headers,"Content-Type":"application/json; charset=utf-8",...extra});res.end(JSON.stringify(value));}
@@ -35,7 +37,7 @@ function readScope(db,actor){
 }
 function state(db,actor){
  const view=readScope(db,actor);
- return {me:safeUser(actor),csrf:actor.csrf,site:db.prepare("SELECT name FROM sites WHERE id=? AND org_id=?").get(actor.site_id,actor.org_id).name,org:db.prepare("SELECT name FROM organizations WHERE id=?").get(actor.org_id).name,...view,course:publicCourse(),catalog:catalogList(db,actor,false),requirements:actor.role==="learner"?[]:db.prepare("SELECT * FROM requirements WHERE org_id=? AND site_id=? ORDER BY name").all(...scope(actor)),staff:actor.role==="admin"?db.prepare("SELECT * FROM users WHERE org_id=? AND site_id=? AND role<>'learner'").all(...scope(actor)).map(safeUser):[]};
+ return {me:safeUser(actor.role==="learner"?person(db,actor,actor.id):actor),csrf:actor.csrf,site:db.prepare("SELECT name FROM sites WHERE id=? AND org_id=?").get(actor.site_id,actor.org_id).name,org:db.prepare("SELECT name FROM organizations WHERE id=?").get(actor.org_id).name,...view,course:publicCourse(),catalog:catalogList(db,actor,false),requirements:actor.role==="learner"?[]:siteRequirements(db,actor),staff:actor.role==="admin"?db.prepare("SELECT * FROM users WHERE org_id=? AND site_id=? AND role<>'learner'").all(...scope(actor)).map(safeUser):[]};
 }
 function detail(db,actor,a){
  const snapshot=JSON.parse(a.snapshot),attemptCount=db.prepare("SELECT COUNT(*) n FROM assessments WHERE assignment_id=?").get(a.id).n,view={assignment:summarizeAssignment(db,a),course:rich(snapshot)?redactCourse(snapshot,attemptCount):publicCourse(snapshot)};
@@ -100,6 +102,7 @@ export function createApp({dbPath=":memory:",db:provided}={}){
     const result=courseRoute(db,actor,path,method,method==="POST"?await body(req):null);
     if(result)return json(res,result.status,result.data);
    }
+   if((path.startsWith("/api/requirements/")||path.startsWith("/api/people/"))&&method==="POST"){const result=ruleRoute(db,actor,path,method,await body(req));if(result)return json(res,result.status,result.data);fail(404,"Not found.");}
    if(path==="/api/people"&&method==="POST"){
     requireRole(actor,["admin"]);const input=await body(req),name=text(input.name,"Fictional learner name"),job=text(input.job,"Job",100),username=text(input.username,"Username",80).toLowerCase(),kind=input.kind;
     if(!/^demo-[a-z0-9-]{2,40}$/.test(username))fail(400,"Use a unique username beginning demo-.");
@@ -107,8 +110,8 @@ export function createApp({dbPath=":memory:",db:provided}={}){
     if(db.prepare("SELECT id FROM users WHERE username=?").get(username))fail(409,"Username already exists.");
     let supervisor=null;if(input.supervisorId){const s=db.prepare("SELECT id FROM users WHERE id=? AND role='supervisor' AND org_id=? AND site_id=? AND enabled=1").get(input.supervisorId,...scope(actor));if(!s)fail(400,"Supervisor is outside your scope.");supervisor=s.id;}
     const id=uid(),password=randomBytes(12).toString("base64url");
-    tx(db,()=>{db.prepare("INSERT INTO users(id,org_id,site_id,name,username,password_hash,role,job,supervisor_id,kind) VALUES(?,?,?,?,?,?,'learner',?,?,?)").run(id,...scope(actor),name,username,passwordHash(password),job,supervisor,kind);audit(db,actor,id,"fictional_learner_created",{job,kind});});
-    return json(res,201,{id,username,password});
+    const autoAssigned=tx(db,()=>{db.prepare("INSERT INTO users(id,org_id,site_id,name,username,password_hash,role,job,supervisor_id,kind) VALUES(?,?,?,?,?,?,'learner',?,?,?)").run(id,...scope(actor),name,username,passwordHash(password),job,supervisor,kind);const department=setDepartment(db,id,input.department);audit(db,actor,id,"fictional_learner_created",{job,kind,department});return autoAssignNew(db,actor,person(db,actor,id)).length;});
+    return json(res,201,{id,username,password,autoAssigned});
    }
    if(path==="/api/permissions"&&method==="POST"){
     requireRole(actor,["admin"]);const input=await body(req);
@@ -117,22 +120,9 @@ export function createApp({dbPath=":memory:",db:provided}={}){
     tx(db,()=>{db.prepare("UPDATE users SET can_assign=?,can_evaluate=?,can_approve=? WHERE id=?").run(+input.assign,+input.evaluate,+input.approve,u.id);audit(db,actor,u.id,"permissions_updated",{assign:input.assign,evaluate:input.evaluate,approve:input.approve});});
     return json(res,200,{ok:true});
    }
-   if(path==="/api/requirements"&&method==="POST"){
-    requireRole(actor,["admin"]);const input=await body(req),name=text(input.name,"Requirement name"),job=text(input.job,"Job",100);
-    if(typeof input.required!=="boolean"||typeof input.practical!=="boolean")fail(400,"Specify whether required and whether practical evaluation is required.");
-    const due=integer(input.dueDays,"Due days",0,730),renew=integer(input.renewalDays,"Renewal days",1,3650),threshold=integer(input.threshold,"Assessment threshold",50,100),id=uid(),selectedCourse=publishedCourse(db,actor,input.courseId??course.id);
-    tx(db,()=>{db.prepare("INSERT INTO requirements VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").run(id,...scope(actor),name,job,selectedCourse.id,+input.required,due,renew,threshold,+input.practical,actor.id,now());audit(db,actor,id,"requirement_created",{job,required:input.required,due,renew,threshold,practical:input.practical});});
-    return json(res,201,{id});
-   }
+   if(path==="/api/requirements"&&method==="POST"){return json(res,201,createRule(db,actor,await body(req),course.id));}
    if(path==="/api/assign"&&method==="POST"){
     const input=await body(req);return json(res,200,tx(db,()=>assign(db,actor,input.workerId,input.requirementId,false,input.renewEarly===true)));
-   }
-   if(path==="/api/apply-requirement"&&method==="POST"){
-    requireRole(actor,["admin"]);const input=await body(req),r=requirement(db,actor,input.requirementId);
-    if(!r.required)fail(400,"Optional training must be assigned individually.");
-    const candidates=visiblePeople(db,actor).filter(p=>r.job==="All jobs"||p.job.toLowerCase()===r.job.toLowerCase());
-    const results=tx(db,()=>candidates.map(p=>assign(db,actor,p.id,r.id)));
-    return json(res,200,{eligible:candidates.length,created:results.filter(x=>x.created).length,unchanged:results.filter(x=>!x.created).length});
    }
    const m=path.match(/^\/api\/assignment\/([a-zA-Z0-9-]+)(?:\/(practice|activity|reflection|complete-page|assessment|evaluation|approve|revoke|record))?$/);
    if(m){
