@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {mkdtempSync,rmSync,existsSync} from "node:fs";
+import {mkdtempSync,rmSync,existsSync,readFileSync} from "node:fs";
+import {request} from "node:http";
+import {spawnSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
+import {createHash} from "node:crypto";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createApp} from "../server.mjs";
@@ -118,7 +122,9 @@ test("workforce onboarding, optional requirements, authorization changes and sit
   await instructor.post("permissions",{userId:"supervisor",assign:true,evaluate:true,approve:true},403);
   const roster=await admin.get("state");assert.ok(roster.people.every(p=>p.password_hash===undefined));
   const anonymousResponse=await fetch(url+"/app.js");assert.equal(anonymousResponse.status,200);
-  const badHost=await fetch(url+"/",{headers:{Host:"example.invalid"}});assert.equal(badHost.status,403);
+  // Fetch normalizes Host. Use the low-level HTTP client to send the actual crafted header.
+  const badHost=await new Promise((resolve,reject)=>{const req=request(url+"/",{headers:{Host:"example.invalid"}},res=>{res.resume();resolve(res.statusCode);});req.on("error",reject);req.end();});assert.equal(badHost,403);
+  assert.equal((await fetch(url+"/crest.png")).status,200);assert.equal((await fetch(url+"/haul-truck.webp")).status,200);
  }finally{await app.close();}
 });
 test("pure scoring, validity, schema version gate",()=>{
@@ -127,4 +133,19 @@ test("pure scoring, validity, schema version gate",()=>{
  assert.equal(recordValidity({valid_until:"2026-12-24",revoked_at:null},"2026-12-24"),"Current");
  assert.equal(recordValidity({valid_until:"2027-01-01",revoked_at:"2026-12-24"},"2026-12-24"),"Revoked");
  const dir=mkdtempSync(join(tmpdir(),"skyfire-schema-")),file=join(dir,"v.sqlite");try{const db=openDatabase(file);db.prepare("UPDATE meta SET value='999' WHERE key='schema'").run();db.close();assert.throws(()=>openDatabase(file),/Unsupported schema/);}finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("offline SQLite backup creates verified independent copy",()=>{
+ const dir=mkdtempSync(join(tmpdir(),"skyfire-backup-")),source=join(dir,"source.sqlite"),destination=join(dir,"copy.sqlite");
+ try{
+   const app=createApp({dbPath:source});app.db.close();
+   const result=spawnSync(process.execPath,[fileURLToPath(new URL("../backup.mjs",import.meta.url)),destination],{env:{...process.env,SKYFIRE_EDU_DB:source},encoding:"utf8"});
+   assert.equal(result.status,0,result.stderr);
+   const manifest=JSON.parse(readFileSync(destination+".json","utf8"));
+   assert.equal(manifest.integrity,"ok");assert.equal(manifest.sha256,createHash("sha256").update(readFileSync(destination)).digest("hex"));
+   const restored=openDatabase(destination);
+   assert.equal(restored.prepare("SELECT count(*) n FROM users").get().n,9);
+   assert.equal(restored.prepare("PRAGMA integrity_check").get().integrity_check,"ok");
+   restored.close();
+ }finally{rmSync(dir,{recursive:true,force:true});}
 });
