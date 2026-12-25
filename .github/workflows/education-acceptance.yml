@@ -1,0 +1,41 @@
+name: Education acceptance container checks
+on:
+  push:
+    branches: ['staging/v0.8-acceptance']
+    paths:
+      - 'Dockerfile'
+      - 'foundation/staging*.mjs'
+      - 'foundation/test/staging.test.mjs'
+      - '.github/workflows/education-acceptance.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: node --test foundation/test/staging.test.mjs
+      - run: docker build -t skyfire-acceptance:test .
+      - name: Container gateway smoke (fictional only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker volume create sf-acceptance-test
+          trap 'docker rm -f sf-acceptance >/dev/null 2>&1 || true; docker volume rm sf-acceptance-test >/dev/null 2>&1 || true' EXIT
+          secret=$(node -e 'console.log(require("node:crypto").randomBytes(32).toString("base64url"))')
+          docker run -d --name sf-acceptance -p 127.0.0.1:18080:8080 -v sf-acceptance-test:/data -e SKYFIRE_TEST_MODE=fictional-only -e SKYFIRE_TEST_ORIGIN=https://acceptance.example -e SKYFIRE_TEST_GATE_PASSWORD="$secret" skyfire-acceptance:test
+          for i in {1..30}; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: acceptance.example' -H 'X-Forwarded-Proto: https' http://127.0.0.1:18080/ || true)
+            if [ "$code" = 401 ]; then break; fi
+            sleep 1
+          done
+          test "$code" = 401
+          curl --fail --silent -u "skyfire:$secret" -H 'Host: acceptance.example' -H 'X-Forwarded-Proto: https' http://127.0.0.1:18080/ | grep -q 'SkyFire Education'
+          docker exec sf-acceptance test -s /data/education-acceptance.sqlite
