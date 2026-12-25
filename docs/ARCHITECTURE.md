@@ -27,9 +27,7 @@ The prototype's localStorage state is untrusted. Any browser user can inspect, m
 
 ## Production-shaped evolution
 
-Before production adoption, evaluate building on or integrating with an established LMS such as Moodle. Do not assume a fully custom solution is the right architecture. Prototype lesson and assessment models are exploratory and may change.
-
-If a custom/hybrid architecture is selected, design independently deployed services for:
+**Approved December 24, 2026:** build and own the original SkyFire product and core business logic. Do not adopt or rebrand another vendor LMS. Use vetted, appropriately licensed foundational technologies that can operate under SkyFire control; no essential dependence on an external runtime service. The v0.8 foundation starts as a local modular monolith with explicit domain boundaries, not a commitment to microservices or production hosting. See [v0.8 operational foundation](V08_OPERATIONAL_FOUNDATION.md) and [integration contract](TRAINING_RECORD_INTEGRATION_V1.md). Prototype models may change. The following remain production architecture requirements:
 
 1. Authentication and identities (MFA; lifecycle provisioning and deprovisioning).
 2. Scoped authorization (operator, company, site, employment/contractor relationship, approved instructor and evaluator roles).
