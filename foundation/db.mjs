@@ -1,3 +1,4 @@
+import {workforceSchema} from "./workforce-schema.mjs";
 import {DatabaseSync} from "node:sqlite";
 import {randomBytes,randomUUID,scryptSync,timingSafeEqual,createHash} from "node:crypto";
 import {mkdirSync} from "node:fs";
@@ -17,7 +18,7 @@ export function openDatabase(path){
  const db=new DatabaseSync(path);db.exec("PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;");
  db.exec("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY,value TEXT NOT NULL)");
  const version=db.prepare("SELECT value FROM meta WHERE key='schema'").get();
- if(version&&!["1","2"].includes(version.value)){db.close();throw Error("Unsupported schema. Refusing to alter existing database.");}
+ if(version&&!["1","2","3"].includes(version.value)){db.close();throw Error("Unsupported schema. Refusing to alter existing database.");}
  db.exec(
  "CREATE TABLE IF NOT EXISTS organizations(id TEXT PRIMARY KEY,name TEXT NOT NULL);"+
  "CREATE TABLE IF NOT EXISTS sites(id TEXT PRIMARY KEY,org_id TEXT NOT NULL REFERENCES organizations(id),name TEXT NOT NULL);"+
@@ -43,7 +44,8 @@ export function openDatabase(path){
  CREATE TABLE IF NOT EXISTS page_completions(assignment_id TEXT NOT NULL REFERENCES assignments(id),page_id TEXT NOT NULL,at TEXT NOT NULL,PRIMARY KEY(assignment_id,page_id));
  CREATE TABLE IF NOT EXISTS activity_attempts(id TEXT PRIMARY KEY,assignment_id TEXT NOT NULL REFERENCES assignments(id),page_id TEXT NOT NULL,block_id TEXT NOT NULL,response TEXT NOT NULL,correct INTEGER NOT NULL,at TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS reflections(assignment_id TEXT NOT NULL REFERENCES assignments(id),block_id TEXT NOT NULL,response TEXT NOT NULL,at TEXT NOT NULL,PRIMARY KEY(assignment_id,block_id));`);
- db.prepare("INSERT INTO meta VALUES('schema','2') ON CONFLICT(key) DO UPDATE SET value='2'").run();
+ db.exec(workforceSchema);
+ db.prepare("INSERT INTO meta VALUES('schema','3') ON CONFLICT(key) DO UPDATE SET value='3'").run();
  });return db;
 }
 export function audit(db,actor,entity,event,payload={}){
@@ -127,15 +129,18 @@ export function summarizeAssignment(db,a){
  return {id:a.id,worker_id:a.worker_id,requirement_id:a.requirement_id,cycle:a.cycle,courseTitle:snapshot.title,courseId:snapshot.id,courseVersion:a.course_version,assignedAt:a.assigned_at,dueDate:a.due_date,renewalDays:a.renewal_days,threshold:a.threshold,practical:!!a.practical,completedPages,totalPages:rich(snapshot)?snapshot.lessons.reduce((n,l)=>n+l.pages.length,0):snapshot.lessons.length,completedObjectives:practice,totalObjectives:snapshot.lessons.length,score:assessment?.score??null,criticalPassed:assessment?!!assessment.critical_passed:null,assessmentPassed:!!assessment?.passed,evaluationPassed:!!evaluation?.passed,status,overdue:!record&&a.due_date<today(),record:record?publicRecord(record):null};
 }
 export function publicRecord(r){return {id:r.id,assignmentId:r.assignment_id,personId:r.worker_id,courseId:r.course_id,courseVersion:r.course_version,issuedAt:r.issued_at,validUntil:r.valid_until,approvedBy:r.approved_by,revision:r.revision,revokedAt:r.revoked_at,status:recordValidity(r),evidenceType:"Fictional training record",authorization:false};}
-export function assign(db,actor,workerId,requirementId,self=false){
+export function assign(db,actor,workerId,requirementId,self=false,renewEarly=false){
  const p=person(db,actor,workerId),r=requirement(db,actor,requirementId);
  if(self?(actor.role!=="learner"||actor.id!==workerId||r.required):(!actor.can_assign||actor.role==="learner"))fail(403,"Assignment permission required.");
  if(r.job!=="All jobs"&&r.job.toLowerCase()!==p.job.toLowerCase())fail(400,"The requirement does not apply to this job.");
  const previous=db.prepare("SELECT * FROM assignments WHERE worker_id=? AND requirement_id=? ORDER BY cycle DESC LIMIT 1").get(p.id,r.id);
- if(previous){const last=db.prepare("SELECT * FROM training_records WHERE assignment_id=?").get(previous.id);if(!last||recordValidity(last)==="Current")return {created:false,id:previous.id};}
+ if(previous){const last=db.prepare("SELECT * FROM training_records WHERE assignment_id=?").get(previous.id);
+  if(!last)return {created:false,id:previous.id};
+  if(recordValidity(last)==="Current"&&(!renewEarly||self||last.valid_until>datePlus(today(),30)))return {created:false,id:previous.id};
+ }
  const id=uid(),cycle=(previous?.cycle??0)+1,c=publishedCourse(db,actor,r.course_id);
  db.prepare("INSERT INTO assignments VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").run(id,actor.org_id,actor.site_id,p.id,r.id,cycle,now(),datePlus(today(),r.due_days),r.renewal_days,r.threshold,r.practical,c.id,c.version,JSON.stringify(c),actor.id);
- audit(db,actor,id,"assigned",{workerId:p.id,requirementId:r.id,cycle});return {created:true,id};
+ audit(db,actor,id,"assigned",{workerId:p.id,requirementId:r.id,cycle,earlyRenewal:!!renewEarly});return {created:true,id};
 }
 export function enqueueRecord(db,actor,record,kind){
  const id=uid(),at=now(),payload=recordEvent({...record,event_id:id},kind,at);
