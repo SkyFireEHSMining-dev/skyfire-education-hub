@@ -69,8 +69,9 @@ try{
  await click('button[data-action="sync"][data-id="true"]');await hasText("Current (demo record only)");await screenshot("04-integration");
  await command("/window/rect",{width:420,height:850});
  await click('button[data-action="nav"][data-id="settings"]');await hasText("Advanced configuration is intended for a larger screen.");
- assert.ok(await js("return document.documentElement.scrollWidth <= innerWidth + 2"),"Horizontal page overflow");
  await screenshot("05-mobile-settings");
+ const metrics=await js("return {viewport:innerWidth,scrollWidth:document.documentElement.scrollWidth,overflow:Array.from(document.querySelectorAll('#app *')).filter(e=>e.getBoundingClientRect().right>innerWidth+2&&!e.closest('.nav,.table-wrap')).slice(0,8).map(e=>({tag:e.tagName,cls:e.className,right:e.getBoundingClientRect().right}))}");
+ assert.ok(metrics.scrollWidth<=metrics.viewport+2,"Horizontal page overflow: "+JSON.stringify(metrics));
  await logout();await login("supervisor","Crew overview");await click('button[data-action="nav"][data-id="records"]');await hasText("Training register");await screenshot("06-mobile-supervisor");
  console.log("Browser smoke passed: admin, learner, instructor, approval, record return, simulated integration and mobile supervisor/settings.");
 }finally{if(session)try{await command("",undefined,"DELETE");}catch{}driver.kill();await app.close();}
