@@ -68,7 +68,7 @@ export function validateCourse(c,strict=false){
   if(strict)ensure(str(l.objective)&&l.pages.length,"Every lesson needs an objective and pages.");
   for(const p of l.pages){add(p.id);ensure(str(p.title,160)&&arr(p.blocks,100),"Invalid page.");if(strict)ensure(p.blocks.length,"A published page cannot be empty.");
    for(const b of p.blocks){add(b.id);ensure(types.includes(b.type),"Unknown block type.");
-    if(b.type==="activity")checkQ(b,strict);
+    if(b.type==="activity"){checkQ(b,strict);if(b.videoBlockId){ensure(p.blocks.slice(0,p.blocks.indexOf(b)).some(v=>v.id===b.videoBlockId&&v.type==="video"),"Video checkpoint must follow its linked video on the same page.");ensure(Number.isInteger(b.cueSeconds)&&b.cueSeconds>=1&&b.cueSeconds<=4,"Choose a checkpoint from 1–4 seconds for this 5-second local clip.");}}
     else if(b.type==="image"||b.type==="video")ensure(media.includes(b.asset)&&(b.type==="video"?b.asset==="visibility":b.asset!=="visibility")&&str(b.caption,2000),"Select an approved local demonstration asset and caption.");
     else if(b.type==="reflection")ensure(str(b.prompt,4000),"A reflection needs a prompt.");
     else {ensure(str(b.body,20000),"A content block needs text.");if(b.type==="callout")ensure(str(b.title,160),"Callout title required.");if(b.type==="reveal")ensure(str(b.prompt,4000),"Reveal prompt required.");}
@@ -76,11 +76,11 @@ export function validateCourse(c,strict=false){
   }
  }
  ensure(arr(c.examForms,10)&&unique(c.examForms.map(f=>f.id)),"Invalid assessment forms.");
- for(const f of c.examForms){add(f.id);ensure(arr(f.items,100)&&(!strict||f.items.length),"Each published assessment form needs questions.");for(const q of f.items){add(q.id);ensure(str(q.prompt,4000)&&arr(q.options,20)&&q.options.length>=2&&q.options.every(x=>str(x,2000))&&index(q.correct,q.options.length)&&typeof q.critical==="boolean"&&str(q.explanation,4000),"Invalid assessment question.");}}
+ for(const f of c.examForms){add(f.id);ensure(arr(f.items,100)&&(!strict||f.items.length),"Each published assessment form needs questions.");for(const q of f.items){add(q.id);ensure(str(q.prompt,4000)&&arr(q.options,20)&&q.options.length>=2&&q.options.every(x=>str(x,2000))&&index(q.correct,q.options.length)&&typeof q.critical==="boolean"&&str(q.explanation,4000),"Invalid assessment question.");if(q.objectiveId!=null&&q.objectiveId!=="")ensure(c.lessons.some(l=>l.id===q.objectiveId),"Assessment objective must identify a lesson in this course.");}}
  ensure(arr(c.criteria,50)&&c.criteria.every(k=>validId(k.id)&&str(k.label,1000))&&unique(c.criteria.map(k=>k.id)),"Invalid practical criteria.");
  if(strict){ensure(c.lessons.length&&c.examForms.length&&c.criteria.length,"Publish requires lessons, an independent assessment and practical criteria.");ensure(c.lessons.every(l=>l.pages.some(p=>p.blocks.some(b=>b.type==="activity"))),"Every published lesson needs a scored practice activity.");}
  // Explicit allowlist prevents hidden fields in learner-visible data.
- return {format:2,id:c.id,version:Number.isInteger(c.version)?c.version:0,title:c.title,duration:c.duration,tags:c.tags,scope:c.scope,origin:str(c.origin,300)?c.origin:"Original SkyFire authoring",sources:c.sources.map(({id,title,publisher,type,use,url})=>({id,title,publisher,type,use,url})),lessons:c.lessons.map(({id,title,objective,duration,refs,pages})=>({id,title,objective,duration,refs,pages:pages.map(({id,title,blocks})=>({id,title,blocks:blocks.map(b=>{const {id,type,title,body,asset,caption,prompt,questionType,options,rows,correct,explanation,hints}=b;return {id,type,title,body,asset,caption,prompt,questionType,options,rows,correct,explanation,hints};})}))})),examForms:c.examForms.map(({id,items})=>({id,items:items.map(({id,prompt,options,correct,critical,explanation})=>({id,prompt,options,correct,critical,explanation}))})),criteria:c.criteria.map(({id,label})=>({id,label}))};
+ return {format:2,id:c.id,version:Number.isInteger(c.version)?c.version:0,title:c.title,duration:c.duration,tags:c.tags,scope:c.scope,origin:str(c.origin,300)?c.origin:"Original SkyFire authoring",sources:c.sources.map(({id,title,publisher,type,use,url})=>({id,title,publisher,type,use,url})),lessons:c.lessons.map(({id,title,objective,duration,refs,pages})=>({id,title,objective,duration,refs,pages:pages.map(({id,title,blocks})=>({id,title,blocks:blocks.map(b=>{const {id,type,title,body,asset,caption,prompt,questionType,options,rows,correct,explanation,hints,videoBlockId,cueSeconds}=b;return {id,type,title,body,asset,caption,prompt,questionType,options,rows,correct,explanation,hints,...(videoBlockId?{videoBlockId,cueSeconds}:{})};})}))})),examForms:c.examForms.map(({id,items})=>({id,items:items.map(({id,prompt,options,correct,critical,explanation,objectiveId})=>({id,prompt,options,correct,critical,explanation,...(objectiveId?{objectiveId}:{})}))})),criteria:c.criteria.map(({id,label})=>({id,label}))};
 }
 export const allPages=c=>c.lessons.flatMap(l=>l.pages);
 export function redactCourse(c,attempt=0){
@@ -97,7 +97,7 @@ export function gradeActivity(b,response){
 export function gradeRichExam(c,formId,answers,attempt,threshold){
  const f=c.examForms[attempt%c.examForms.length];ensure(formId===f.id,"Assessment form changed. Reload before submitting.");
  ensure(answers&&typeof answers==="object"&&!Array.isArray(answers)&&Object.keys(answers).length===f.items.length&&f.items.every(q=>index(answers[q.id],q.options.length)),"Answer every assessment item.");
- const items=f.items.map(q=>({id:q.id,prompt:q.prompt,selected:answers[q.id],selectedText:q.options[answers[q.id]],expected:q.options[q.correct],correct:answers[q.id]===q.correct,critical:q.critical,explanation:q.explanation}));
+ const items=f.items.map(q=>({id:q.id,...(q.objectiveId?{objectiveId:q.objectiveId}:{}),prompt:q.prompt,selected:answers[q.id],selectedText:q.options[answers[q.id]],expected:q.options[q.correct],correct:answers[q.id]===q.correct,critical:q.critical,explanation:q.explanation}));
  const percent=100*items.filter(q=>q.correct).length/items.length,criticalPassed=items.every(q=>!q.critical||q.correct);return {percent,criticalPassed,passed:percent>=threshold&&criticalPassed,items};
 }
 export const fingerprint=c=>createHash("sha256").update(JSON.stringify(c)).digest("hex");
