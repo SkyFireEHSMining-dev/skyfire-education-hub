@@ -44,3 +44,6 @@ This increment does not deliver the entire v0.8 milestone. The established six-s
 
 ### dev.4 — configurable requirement rules
 See [development notes](V08_DEV4_REQUIREMENTS.md). Schema 4 adds scoped job/department/relationship policy and first-cycle enrollment, reviewed bulk preview and configurable early refresher scheduling. Rule changes/retirement preserve historical evidence.
+
+### dev.5 — continuous learning
+See [research and release notes](V08_DEV5_CONTINUOUS_LEARNING.md). Schema 5 adds governed optional content, authenticated local media, private learner saves/practice/review, acknowledgement of announcements, and all-worker published reference reuse. This does not change formal record or integration rules.
