@@ -1,4 +1,4 @@
-# SkyFire Education v0.8 — approved direction and increments 1–2
+# SkyFire Education v0.8 — approved direction and increments 1–3
 
 ## Decision
 Original SkyFire-owned product and business logic; self-contained default runtime; explicit, optional integration. Do not adopt or rebrand another vendor's LMS. Established appropriately licensed foundational technology and standards are permitted, including database, HTTP, cryptographic libraries and operating infrastructure; do not invent cryptographic primitives. Software siblings must continue to operate independently. Development infrastructure is not a runtime dependency.
@@ -30,10 +30,13 @@ The schema 1→2 migration adds catalog, page completion, activity attempt and r
 
 Known limitations: source references are course-local, not a reusable site resource register; attached existing media is local only, no uploads or timeline questions yet; image-feature activities use labeled choices rather than measured hotspot geometry; branching is represented by consecutive decision activities. Neither reading time, attendance, nor field authorization is inferred from page completion. Production identity, protected content, approved learning materials, upload security and backup/restore testing are still required before real use.
 
+## Increment 3 — learning activity and readiness
+Schema 3 adds site-scoped classroom/toolbox sessions and confirmed attendance, a personal sign-in station, field observations, reviewed external credential intake, bounded fictional file storage, a private personal credential summary and a required-training readiness view. Early refresher cycles preserve earlier still-valid records. None of these evidence categories silently issues a regulated credential or work authorization. The minimal record integration remains restricted to reviewed assignment records. See [dev.3 research and release](V08_DEV3_RESEARCH_AND_RELEASE.md).
+
 ## Subsequent v0.8 increments
 1. Verify automated checks and review the actual local interface, then fix the findings.
 2. **Implemented in dev.2 (local):** migrate original course content, native structured authoring and version integrity. Follow-up: vetted content, site resource reuse, alternate output and objective-engine improvements.
-3. Expand roster/site administration (multi-site membership, job/effective-date history and controlled requirement changes), non-digital evidence capture and configurable record review, contractor/import intake and renewal queues.
+3. **Implemented dev.3 local subset:** non-digital evidence capture, attendance, credential intake/review, renewal view and early refresher. Follow-up: multi-site membership, job/effective-date history, controlled requirement changes, policy mapping, true contractor/import intake and notification scheduling.
 4. Add validated export/import and actual integration adapters only upon documented authorization and agreement. Preserve independent operation and operational status distinctions.
 5. Validate usability with representative learners, instructors and supervisors before advancing to the first real-data pilot gate.
 
