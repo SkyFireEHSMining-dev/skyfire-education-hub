@@ -143,11 +143,33 @@ try{
  await hasText("Accepted · no expiry supplied");await screenshot("16-reviewed-credential");
  await click('button[data-action="w-tab"][data-id="readiness"]');await click('button[data-action="w-filter"][data-id="all"]');
  await hasText("Mobile equipment awareness");await screenshot("17-workforce-readiness");
+ // Requirement readiness with scoped preview and onboarding automation.
+ await click('button[data-action="nav"][data-id="settings"]');await heading("Settings");
+ await click('details:has(form[data-form="rule-new"]) > summary');
+ await setValue('form[data-form="rule-new"] input[name="name"]',"Fictional contractor orientation");
+ await setValue('form[data-form="rule-new"] input[name="department"]',"Maintenance");
+ await setValue('form[data-form="rule-new"] select[name="workerKind"]',"contractor");
+ await click('form[data-form="rule-new"] input[name="required"]');
+ await click('form[data-form="rule-new"] input[name="autoAssign"]');
+ await click('form[data-form="rule-new"] button[type="submit"]');await hasText("Requirement created");
+ await js("const row=[...document.querySelectorAll('tr')].find(x=>x.textContent.includes('Fictional contractor orientation'));row.querySelector('[data-action=rule-preview]').click();");
+ await hasText("No eligible workers at this site");await screenshot("19-rule-preview");
+ await click('button[data-action="nav"][data-id="people"]');
+ await click('button[data-action="profile-edit"][data-id="avery"]');
+ await setValue('form[data-form="worker-profile"] input[name="department"]',"Maintenance");
+ await click('form[data-form="worker-profile"] input[name="confirm"]');await click('form[data-form="worker-profile"] button[type="submit"]');
+ await hasText("1 automatically assigned");
+ await click('button[data-action="nav"][data-id="settings"]');
+ await js("const row=[...document.querySelectorAll('tr')].find(x=>x.textContent.includes('Fictional contractor orientation'));row.querySelector('[data-action=rule-preview]').click();");
+ await hasText("Existing open cycle");await screenshot("20-rule-scoped-preview");
+ await click('button[data-action="rule-cancel"]');
+ await js("const row=[...document.querySelectorAll('tr')].find(x=>x.textContent.includes('Mobile equipment awareness'));row.querySelector('[data-action=rule-preview]').click();");
+ await hasText("Current record");
  await command("/window/rect",{width:420,height:850});
  await click('button[data-action="nav"][data-id="settings"]');await hasText("Advanced configuration is intended for a larger screen.");
  await screenshot("05-mobile-settings");
  const metrics=await js("return {viewport:innerWidth,scrollWidth:document.documentElement.scrollWidth,overflow:Array.from(document.querySelectorAll('#app *')).filter(e=>e.getBoundingClientRect().right>innerWidth+2&&!e.closest('.nav,.table-wrap')).slice(0,8).map(e=>({tag:e.tagName,cls:e.className,right:e.getBoundingClientRect().right}))}");
  assert.ok(metrics.scrollWidth<=metrics.viewport+2,"Horizontal page overflow: "+JSON.stringify(metrics));
  await logout();await login("supervisor","Crew overview");await click('button[data-action="nav"][data-id="records"]');await hasText("Training register");await screenshot("06-mobile-supervisor");await click('button[data-action="nav"][data-id="workforce"]');await click('button[data-action="w-tab"][data-id="readiness"]');await click('button[data-action="w-filter"][data-id="all"]');await screenshot("18-mobile-readiness");const readyMobile=await js("return {viewport:innerWidth,scrollWidth:document.documentElement.scrollWidth}");assert.ok(readyMobile.scrollWidth<=readyMobile.viewport+2,"Mobile readiness overflow: "+JSON.stringify(readyMobile));await logout();await login("jordan","Welcome, Jordan");await click('button[data-action="nav"][data-id="courses"]');await heading("Course Library");await screenshot("11-mobile-course-library");const mobile=await js("return {viewport:innerWidth,scrollWidth:document.documentElement.scrollWidth}");assert.ok(mobile.scrollWidth<=mobile.viewport+2,"Mobile catalog overflow");
- console.log("Browser smoke passed: original workflows, native course authoring, shared-device check-in, attendance, field coaching, external credential review, and mobile readiness/settings.");
+ console.log("Browser smoke passed: original workflows, native course authoring, shared-device check-in, attendance, field coaching, external credential review, and mobile readiness/settings, scoped requirement preview and automatic profile-based assignment.");
 }finally{if(session)try{await command("",undefined,"DELETE");}catch{}driver.kill();await app.close();}
