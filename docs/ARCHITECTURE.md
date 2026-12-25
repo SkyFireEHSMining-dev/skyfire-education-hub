@@ -27,9 +27,7 @@ The prototype's localStorage state is untrusted. Any browser user can inspect, m
 
 ## Production-shaped evolution
 
-Before production adoption, evaluate building on or integrating with an established LMS such as Moodle. Do not assume a fully custom solution is the right architecture. Prototype lesson and assessment models are exploratory and may change.
-
-If a custom/hybrid architecture is selected, design independently deployed services for:
+**Approved December 24, 2026:** build and own the original SkyFire product and core business logic. Do not adopt or rebrand another vendor LMS. Use vetted, appropriately licensed foundational technologies that can operate under SkyFire control; no essential dependence on an external runtime service. The v0.8 foundation starts as a local modular monolith with explicit domain boundaries, not a commitment to microservices or production hosting. See [v0.8 operational foundation](V08_OPERATIONAL_FOUNDATION.md) and [integration contract](TRAINING_RECORD_INTEGRATION_V1.md). Prototype models may change. The following remain production architecture requirements:
 
 1. Authentication and identities (MFA; lifecycle provisioning and deprovisioning).
 2. Scoped authorization (operator, company, site, employment/contractor relationship, approved instructor and evaluator roles).
@@ -49,6 +47,9 @@ Before any real records are collected or used to make training decisions:
 - Perform threat modeling, third-party dependency reviews, accessibility testing, backups/recovery exercises, load testing and independent security review.
 - Conduct actual operator acceptance and compliance testing. Maintain approved backup recordkeeping until full adoption is authorized.
 
-## Current known gaps
+## v0.7 known gaps (historical baseline)
 
-No shared database; no real login or permissions; no encryption key management; no certification authority; no validated content approval; no scenario scoring beyond simple choices; no multimedia upload/encoding; no actual Part 48 compliance engine; no 5000-23; no offline sync; no production service monitoring.
+The browser-local v0.7 demo has no shared database; no real login or permissions; no encryption key management; no certification authority; no validated content approval; no scenario scoring beyond simple choices; no multimedia upload/encoding; no actual Part 48 compliance engine; no 5000-23; no offline sync; no production service monitoring.
+
+
+The separate v0.8 local foundation adds an initial SQLite model and synthetic server-checked accounts. It is not a production access-control or certification system. See the current development PR for test status.

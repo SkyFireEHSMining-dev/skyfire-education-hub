@@ -1,0 +1,38 @@
+name: Education foundation checks
+on:
+  pull_request:
+    paths:
+      - 'foundation/**'
+      - '.github/workflows/education-foundation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  local-development-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: foundation
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm run check
+      - run: npm test
+      - name: Local browser workflow smoke
+        run: |
+          if command -v chromedriver >/dev/null 2>&1; then
+            node test/browser-smoke.mjs
+          else
+            echo "::warning::ChromeDriver unavailable; browser smoke not run."
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: education-foundation-browser-screenshots
+          path: foundation/test/screenshots/*.png
+          if-no-files-found: ignore

@@ -1,0 +1,6 @@
+data/
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+test/screenshots/
