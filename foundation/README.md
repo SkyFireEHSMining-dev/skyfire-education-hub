@@ -1,6 +1,6 @@
-# SkyFire Education v0.8 — Operational Foundation (dev.3)
+# SkyFire Education v0.8 — Operational Foundation (dev.6)
 
-**Fictional local development only.** This is the third vertical workflow increment, not a release candidate or replacement for the v0.7 Learning Lab. It is intentionally separated from the static GitHub Pages demo. Do not enter real employee, confidential, or official training information, expose this server beyond loopback, or use its outputs to authorize any work.
+**Fictional local development only.** This is the sixth vertical workflow increment, not a production release candidate or replacement for the v0.7 Learning Lab. It is intentionally separated from the static GitHub Pages demo. Do not enter real employee, confidential, or official training information, expose this server beyond loopback, or use its outputs to authorize any work.
 
 ## Run
 From a private checkout of this development branch with Node.js 24 LTS:
@@ -42,7 +42,7 @@ Only PDF/PNG/JPEG fictional attachments up to 1 MiB; download-only. Basic file s
 - Assignment, evaluator and approval permission toggles for site staff. The supervisor's crew boundary stays in force. Administration is site-scoped in this increment.
 - Append-only application audit events and explicit record revocation; no destructive deletion of learning history.
 - A minimum-data versioned outbox and local receiving projection. All external services are disabled. No real Intelligence or Lynx endpoint is called, no live email, no admission or authorization.
-- Local export of allowed record summaries, not a credential import or verified regulatory record.
+- Local export of allowed record summaries, not a verified regulatory record; see dev.6 claim import.
 - Read-only printing of a plainly marked fictional record, not MSHA Form 5000-23 or any OSHA credential.
 - Backup script (stop server, run `npm run backup`, optionally provide destination path). It produces an independent SQLite copy, checksum and integrity check. Restore testing and production retention remain gates.
 
@@ -59,3 +59,7 @@ Settings now provides site-scoped rules for job, department and worker relations
 
 ### v0.8 dev.5 — continuous learning
 Learning Hub is a single optional learning workspace for private announcements, podcasts, video, handouts, references and practice. Instructor drafts, administrator reviews/publishes; learner-specific saves, practice and review reminders are private. Scoped acknowledgements are separate from training credit. Authenticated media (8 MiB/file, 64 MiB/site) requires transcripts and video captions; only published all-worker references can be copied into course sources. No external playback service or integration is required. See [research, scope and checks](../docs/V08_DEV5_CONTINUOUS_LEARNING.md). All data remains fictional; basic upload validation is not production security.
+
+### v0.8 dev.6 — evidence, feedback, coaching and portability
+
+Learning Pathway and each course show separate objective evidence, optional targeted practice review and suggested retrieval dates. Educators can inspect question and objective trends in People & Training. Learning Activity includes mentorship and learner feedback; the learner has a direct return from lesson feedback and a current-lesson printable view. The builder supports explicit assessment-to-objective mappings and pause-time questions for the existing local clip. My Learning Evidence → Credentials includes a preview-first fictional portfolio transfer (unverified claims only). See [design, limitations and acceptance handoff](../docs/V08_DEV6_LEARNING_AND_PORTABILITY.md). The dev.2/dev.3 limitations above describe those historical increments; later additions do not change the production security or compliance gates.
