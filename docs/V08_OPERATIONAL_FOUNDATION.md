@@ -1,4 +1,4 @@
-# SkyFire Education v0.8 — approved direction and increment 1
+# SkyFire Education v0.8 — approved direction and increments 1–2
 
 ## Decision
 Original SkyFire-owned product and business logic; self-contained default runtime; explicit, optional integration. Do not adopt or rebrand another vendor's LMS. Established appropriately licensed foundational technology and standards are permitted, including database, HTTP, cryptographic libraries and operating infrastructure; do not invent cryptographic primitives. Software siblings must continue to operate independently. Development infrastructure is not a runtime dependency.
@@ -23,9 +23,16 @@ See `foundation/contracts/training-record.v1.schema.json` and `docs/TRAINING_REC
 - Before real records: production identity and deployment, data ownership and records retention, backups and restore, accessibility, threat model, dependency/security review, qualified training-plan and certification review, and operator acceptance. A public GitHub Pages demo cannot supply this backend.
 - For a real pilot, confirm corporate and mine regulatory obligations with authorized people; do not issue formal regulatory records from this development increment.
 
+## Increment 2 — native course content and version integrity
+The server now implements site-scoped course catalogs, optimistic draft revisions, immutable publications with digests, and version-pinned page-level learning. A distinct optional Powered Haulage Safety seed migrates original v0.7 instructional content; the dev.1 foundation slice remains stable. The draft editor exposes a storyboard, build menu and selected block properties, and supports direct page preview without changing identity. An administrator is the designated publication reviewer in dev.2; a later permission model should make authoring/publication scope configurable.
+ 
+The schema 1→2 migration adds catalog, page completion, activity attempt and reflection tables without modifying historical snapshots. The expanded assessment rotates three original forms after unsuccessful attempts. Page completion and assessment are deliberately separate; practice is not proof of independent competence. The existing integration contract remains unchanged: only reviewed record summaries are projected, never author content or formative records. 
+
+Known limitations: source references are course-local, not a reusable site resource register; attached existing media is local only, no uploads or timeline questions yet; image-feature activities use labeled choices rather than measured hotspot geometry; branching is represented by consecutive decision activities. Neither reading time, attendance, nor field authorization is inferred from page completion. Production identity, protected content, approved learning materials, upload security and backup/restore testing are still required before real use.
+
 ## Subsequent v0.8 increments
 1. Verify automated checks and review the actual local interface, then fix the findings.
-2. Migrate the v0.7 original builder and full Powered Haulage course into a governed, server-backed editable and versioned course model; no loss of historical evidence. Develop original vetted course content, output alternatives and objective-engine improvements.
+2. **Implemented in dev.2 (local):** migrate original course content, native structured authoring and version integrity. Follow-up: vetted content, site resource reuse, alternate output and objective-engine improvements.
 3. Expand roster/site administration (multi-site membership, job/effective-date history and controlled requirement changes), non-digital evidence capture and configurable record review, contractor/import intake and renewal queues.
 4. Add validated export/import and actual integration adapters only upon documented authorization and agreement. Preserve independent operation and operational status distinctions.
 5. Validate usability with representative learners, instructors and supervisors before advancing to the first real-data pilot gate.
