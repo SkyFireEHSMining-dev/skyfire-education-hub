@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skyfire:training-record:v1",
+  "title": "SkyFire proposed minimum training record event",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "eventId",
+    "kind",
+    "occurredAt",
+    "source",
+    "organizationId",
+    "siteId",
+    "personId",
+    "recordId",
+    "revision",
+    "courseId",
+    "courseVersion",
+    "issuedAt",
+    "validUntil",
+    "revokedAt",
+    "evidenceType",
+    "authorization"
+  ],
+  "properties": {
+    "schema": {
+      "const": "skyfire.training-record.v1"
+    },
+    "eventId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "enum": [
+        "issued",
+        "revoked"
+      ]
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "source": {
+      "const": "skyfire-education"
+    },
+    "organizationId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "siteId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "personId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "recordId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "courseId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "courseVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "issuedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "validUntil": {
+      "type": "string",
+      "format": "date"
+    },
+    "revokedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "evidenceType": {
+      "const": "demo-training-record"
+    },
+    "authorization": {
+      "const": false
+    }
+  }
+}
