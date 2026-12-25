@@ -95,7 +95,7 @@ test("readiness only counts required courses; early renewal preserves old approv
  assert.equal((await jordan("assignment/"+assignment)).assignment.record.status,"Current");assert.equal((await jordan("assignment/"+renewal.id)).assignment.cycle,2);
  }finally{await app.close();}
 });
-test("schema 2 to schema 3 migration is additive",()=>{
+test("schema 2 to schema 4 migration is additive",()=>{
  const dir=mkdtempSync(join(tmpdir(),"sf-v2-upgrade-")),path=join(dir,"db.sqlite");
- try{let db=openDatabase(path);db.exec("DROP TABLE evidence_attachments; DROP TABLE external_credentials; DROP TABLE field_observations; DROP TABLE session_roster; DROP TABLE learning_sessions; UPDATE meta SET value='2' WHERE key='schema';");db.close();db=openDatabase(path);assert.equal(db.prepare("SELECT value FROM meta WHERE key='schema'").get().value,"3");assert.equal(db.prepare("SELECT COUNT(*) n FROM learning_sessions").get().n,0);assert.equal(db.prepare("SELECT COUNT(*) n FROM catalog_versions").get().n,0);db.close();}finally{rmSync(dir,{recursive:true,force:true});}
+ try{let db=openDatabase(path);db.exec("DROP TABLE evidence_attachments; DROP TABLE external_credentials; DROP TABLE field_observations; DROP TABLE session_roster; DROP TABLE learning_sessions; UPDATE meta SET value='2' WHERE key='schema';");db.close();db=openDatabase(path);assert.equal(db.prepare("SELECT value FROM meta WHERE key='schema'").get().value,"4");assert.equal(db.prepare("SELECT COUNT(*) n FROM learning_sessions").get().n,0);assert.equal(db.prepare("SELECT COUNT(*) n FROM catalog_versions").get().n,0);db.close();}finally{rmSync(dir,{recursive:true,force:true});}
 });
