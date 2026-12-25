@@ -1,3 +1,4 @@
+import {developmentSchema} from "./development-schema.mjs";
 import {communitySchema} from "./community-schema.mjs";
 import {ruleSchema,policySelect,policyJoin,matches} from "./rule-policy.mjs";
 import {workforceSchema} from "./workforce-schema.mjs";
@@ -20,7 +21,7 @@ export function openDatabase(path){
  const db=new DatabaseSync(path);db.exec("PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;");
  db.exec("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY,value TEXT NOT NULL)");
  const version=db.prepare("SELECT value FROM meta WHERE key='schema'").get();
- if(version&&!["1","2","3","4","5"].includes(version.value)){db.close();throw Error("Unsupported schema. Refusing to alter existing database.");}
+ if(version&&!["1","2","3","4","5","6"].includes(version.value)){db.close();throw Error("Unsupported schema. Refusing to alter existing database.");}
  db.exec(
  "CREATE TABLE IF NOT EXISTS organizations(id TEXT PRIMARY KEY,name TEXT NOT NULL);"+
  "CREATE TABLE IF NOT EXISTS sites(id TEXT PRIMARY KEY,org_id TEXT NOT NULL REFERENCES organizations(id),name TEXT NOT NULL);"+
@@ -49,7 +50,8 @@ export function openDatabase(path){
  db.exec(workforceSchema);
  db.exec(ruleSchema);
  db.exec(communitySchema);
- db.prepare("INSERT INTO meta VALUES('schema','5') ON CONFLICT(key) DO UPDATE SET value='5'").run();
+ db.exec(developmentSchema);
+ db.prepare("INSERT INTO meta VALUES('schema','6') ON CONFLICT(key) DO UPDATE SET value='6'").run();
  });return db;
 }
 export function audit(db,actor,entity,event,payload={}){
